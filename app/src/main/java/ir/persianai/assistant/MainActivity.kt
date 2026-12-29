@@ -119,7 +119,7 @@ private fun PersianAssistantScreen(
     var busy by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
     var serverAddressInput by remember { mutableStateOf(baleAi.address()) }
-    var serverStatus by remember { mutableStateOf("در حال بررسی سرور Bale AI…") }
+    var serverStatus by remember { mutableStateOf("در حال بررسی هوش مصنوعی آفلاین…") }
     var checkingServer by remember { mutableStateOf(false) }
 
     fun checkServer() {
@@ -208,14 +208,11 @@ private fun PersianAssistantScreen(
                 Text(
                     text = serverStatus,
                     fontSize = 11.sp,
-                    color = if (serverStatus.contains("برقرار")) MaterialTheme.colorScheme.primary
+                    color = if (serverStatus.contains("آماده")) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = {
-                serverAddressInput = baleAi.address()
-                showServerDialog = true
-            }) { Text("تنظیم سرور") }
+
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +220,7 @@ private fun PersianAssistantScreen(
             Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { checkServer() }, enabled = !checkingServer) {
-                Text(if (checkingServer) "بررسی…" else "آزمایش اتصال")
+                Text(if (checkingServer) "بررسی…" else "بررسی مدل")
             }
             TextButton(onClick = stopSpeaking) { Text("توقف صدا") }
         }
@@ -338,51 +335,7 @@ private fun PersianAssistantScreen(
         ) { Text("انتخاب به‌عنوان دستیار پیش‌فرض") }
     }
 
-    if (showServerDialog) {
-        AlertDialog(
-            onDismissRequest = { showServerDialog = false },
-            title = { Text("اتصال به Bale AI") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "اگر Termux و برنامه روی همین گوشی هستند، نشانی پیش‌فرض localhost:5000 را نگه دار. برای سرور روی دستگاه دیگر، فقط نشانی HTTPS امن را وارد کن.",
-                        fontSize = 13.sp
-                    )
-                    OutlinedTextField(
-                        value = serverAddressInput,
-                        onValueChange = { serverAddressInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("نشانی سرور") },
-                        placeholder = { Text(BaleAiClient.DEFAULT_BASE_URL) }
-                    )
-                    Text("برای این اتصال هیچ کلید جداگانه‌ای لازم نیست. سرور قبلی Bale AI باید در حال اجرا باشد.", fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (baleAi.saveAddress(serverAddressInput)) {
-                        showServerDialog = false
-                        serverStatus = "نشانی ذخیره شد؛ در حال بررسی سرور…"
-                        checkServer()
-                    } else {
-                        serverStatus = "نشانی نامعتبر است؛ localhost یا HTTPS وارد کن."
-                    }
-                }) { Text("ذخیره و آزمایش") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        baleAi.resetAddress()
-                        serverAddressInput = BaleAiClient.DEFAULT_BASE_URL
-                        showServerDialog = false
-                        checkServer()
-                    }) { Text("بازگشت به سرور همین گوشی") }
-                    TextButton(onClick = { showServerDialog = false }) { Text("بستن") }
-                }
-            }
-        )
-    }
+
 }
 
 private fun sendAssistantCommand(
@@ -420,7 +373,7 @@ private fun sendAssistantCommand(
         val response = try {
             baleAi.reply(history)
         } catch (error: Exception) {
-            error.message ?: "ارتباط با Bale AI انجام نشد. وضعیت سرور را بررسی کن."
+            error.message ?: "هوش مصنوعی محلی پاسخ نداد؛ اتصال اینترنت برای دریافت اولیه مدل یا فضای خالی گوشی را بررسی کن."
         }
         messages.add(ChatMessage(response, false))
         setBusy(false)
