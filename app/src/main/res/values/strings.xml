@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">دستیار هوشمند فارسی</string>
+    <string name="device_admin_description">این مجوز فقط برای اجرای فرمان قفل صفحه استفاده می‌شود.</string>
+</resources>
