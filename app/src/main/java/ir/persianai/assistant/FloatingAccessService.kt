@@ -17,8 +17,6 @@ import android.speech.SpeechRecognizer
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.os.Bundle
-import android.view.accessibility.AccessibilityNodeInfo
-
 class FloatingAccessService : AccessibilityService() {
     private var button: Button? = null
     private var panel: LinearLayout? = null
