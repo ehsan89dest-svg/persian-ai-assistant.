@@ -266,10 +266,12 @@ private fun PersianAssistantScreen(
                             showServerDialog = false
                             checkServer()
                         } else {
-                            serverStatus = "نشانی سرور معتبر نیست."
+                            serverStatus = "نشانی سرور معتبر نیست؛ برای سرور دوردست از HTTPS استفاده کن."
+                            android.widget.Toast.makeText(context, serverStatus, android.widget.Toast.LENGTH_LONG).show()
                         }
                     } catch (_: Exception) {
-                        serverStatus = "نشانی سرور معتبر نیست."
+                        serverStatus = "نشانی سرور معتبر نیست؛ برای سرور دوردست از HTTPS استفاده کن."
+                            android.widget.Toast.makeText(context, serverStatus, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }) { Text("ذخیره") }
             },
