@@ -108,7 +108,7 @@ private fun PersianAssistantScreen(
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "سلام! من دستیار هوشمند فارسی‌ات هستم. می‌توانی طبیعی صحبت کنی؛ پرسش‌ها از Bale AI و Apertus پاسخ می‌گیرند و فرمان‌های پشتیبانی‌شده را خود گوشی اجرا می‌کند.",
+                "سلام! من دستیار هوشمند فارسی‌ات هستم. می‌توانی طبیعی صحبت کنی؛ سلام و فرمان‌های پشتیبانی‌شده فوری‌اند؛ پرسش‌های دیگر از هوش مصنوعی محلی پاسخ می‌گیرند.",
                 false
             )
         )
@@ -272,7 +272,7 @@ private fun PersianAssistantScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("در حال دریافت پاسخ از Bale AI و Apertus…", fontSize = 13.sp)
+                        Text("در حال فکر کردن…", fontSize = 13.sp)
                     }
                 }
             }
@@ -352,7 +352,7 @@ private fun sendAssistantCommand(
     if (clean.isBlank()) return
     messages.add(ChatMessage(clean, true))
 
-    if (engine.handlesLocally(clean)) {
+    val normalized = clean.lowercase(Locale.forLanguageTag("fa")).trim().trimEnd('!', '！', '؟', '?', '.', ' ')\n    val quick = when (normalized) {\n        "سلام", "سلام خوبی", "سلام خوبی؟", "درود", "سلام چطوری", "صبح بخیر", "شب بخیر" -> "سلام! 😊 خوبی؟ چطور کمکت کنم؟"\n        "خوبی", "چطوری", "حالت چطوره" -> "ممنون، آماده‌ام کمکت کنم!"\n        "ممنون", "مرسی", "خیلی ممنون" -> "خواهش می‌کنم!"\n        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من دستیار هوشمند فارسی‌ام؛ می‌توانم فرمان‌های گوشی را اجرا کنم و به پرسش‌ها پاسخ بدهم."\n        else -> null\n    }\n    if (quick != null) {\n        messages.add(ChatMessage(quick, false))\n        if (voiceEnabled) speak(quick)\n        return\n    }\n    if (engine.handlesLocally(clean)) {
         val response = try {
             engine.execute(clean)
         } catch (_: SecurityException) {
