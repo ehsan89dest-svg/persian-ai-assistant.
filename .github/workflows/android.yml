@@ -1,4 +1,4 @@
-name: Build Persian AI Assistant 5.6
+name: Build Persian AI Assistant 5.8
 
 on:
   push:
@@ -119,7 +119,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۵٫۷
+      - name: ساخت APK نسخه ۵٫۸
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -131,7 +131,7 @@ jobs:
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-5.7.0-offline
+          name: Persian-AI-Assistant-5.8.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -144,12 +144,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v5.7.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Persian AI Assistant 5.6.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
+          TAG="v5.8.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Persian AI Assistant 5.8.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
           gh release create "${TAG}" \
             "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.7.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Persian AI Assistant 5.7.0 (offline AI)" \
+            --title "Persian AI Assistant 5.8.0 (offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease
