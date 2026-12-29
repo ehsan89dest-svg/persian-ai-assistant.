@@ -78,6 +78,19 @@ jobs:
           p.write_text(s)
           if 'org.jetbrains.kotlin.android' not in p.read_text():
               raise SystemExit("Failed to apply Kotlin Android plugin to llama-kt")
+
+          # Snapdragon 450 / Cortex-A53 supports baseline ARMv8-A, not ARMv8.2 DotProd.
+          native_cmake = Path("libs/llama.kt/llama-kt/src/main/cpp/CMakeLists.txt")
+          native_source = native_cmake.read_text()
+          if "-march=armv8.2-a+dotprod" not in native_source:
+              raise SystemExit("Expected upstream CPU target flag was not found")
+          native_source = native_source.replace(
+              "# ARM64 target — armv8.2-a+dotprod only (no i8mm / no smmla)",
+              "# ARM64 baseline — compatible with Cortex-A53 / Snapdragon 450"
+          ).replace("-march=armv8.2-a+dotprod", "-march=armv8-a")
+          native_cmake.write_text(native_source)
+          if "-march=armv8.2-a+dotprod" in native_cmake.read_text():
+              raise SystemExit("Failed to select the ARMv8-A compatibility target")
           PY
           bash libs/llama.kt/scripts/bootstrap.sh
       - name: نصب جاوا ۲۱

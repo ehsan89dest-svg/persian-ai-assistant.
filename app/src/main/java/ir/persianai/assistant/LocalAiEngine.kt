@@ -122,7 +122,9 @@ class LocalAiEngine(context: Context) {
                 digest.update(buffer, 0, count)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().joinToString("") { byte ->
+            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
     }
 
     private fun loadRuntime() {
@@ -133,7 +135,7 @@ class LocalAiEngine(context: Context) {
                 path = modelFile.absolutePath,
                 nGpuLayers = 0,
                 nCtx = 2048,
-                nThreads = 0,
+                nThreads = minOf(Runtime.getRuntime().availableProcessors(), 4).coerceAtLeast(1),
                 kvCacheType = "q8_0",
                 nBatch = 512,
                 nUbatch = 128
