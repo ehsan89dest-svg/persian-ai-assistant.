@@ -41,7 +41,7 @@ android {
     }
 
     androidResources {
-        noCompress += "onnx"
+        noCompress += listOf("onnx", "gguf")
     }
 }
 

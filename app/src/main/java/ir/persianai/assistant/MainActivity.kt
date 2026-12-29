@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         val engine = AssistantEngine(this)
         val localAi = LocalAiEngine(this)
         val aiReadyState = mutableStateOf(false)
-        val aiStatusState = mutableStateOf("برای چت هوشمند، مدل رایگان آفلاین را یک‌بار دریافت کن (حدود ۴۲۹ مگابایت).")
+        val aiStatusState = mutableStateOf("موتور هوش مصنوعی رایگان داخل برنامه قرار دارد و برای آماده‌سازی اولیه کپی می‌شود.")
         val aiProgressState = mutableStateOf(0f)
         val aiPreparingState = mutableStateOf(false)
         speechEngine = TinyAvaEngine.getInstance(this)
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 speechStatusState.value = "بارگذاری موتور صدای فارسی داخلی ناموفق بود."
             }
         }
-        if (localAi.hasDownloadedModel()) {
+        if (localAi.hasModelCopy()) {
             aiPreparingState.value = true
             aiStatusState.value = "مدل روی گوشی موجود است؛ در حال بارگذاری موتور هوش مصنوعی…"
             lifecycleScope.launch {
@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                     aiStatusState.value = if (aiReadyState.value) {
                         "هوش مصنوعی آفلاین آماده است؛ پاسخ‌ها روی همین گوشی ساخته می‌شوند."
                     } else {
-                        "مدل آفلاین پیدا نشد؛ برای دریافت آن دکمهٔ آماده‌سازی را بزن."
+                        "مدل داخل فایل نصب موجود است؛ دکمهٔ آماده‌سازی را بزن."
                     }
                 } catch (error: Exception) {
                     aiStatusState.value = error.message ?: "بارگذاری مدل آفلاین ناموفق بود."
@@ -110,20 +110,20 @@ class MainActivity : ComponentActivity() {
             if (aiPreparingState.value || aiReadyState.value) return
             aiPreparingState.value = true
             aiProgressState.value = 0f
-            aiStatusState.value = "در حال دریافت مدل هوش مصنوعی رایگان…"
+            aiStatusState.value = "در حال آماده‌سازی مدل آفلاین داخل برنامه…"
             lifecycleScope.launch {
                 try {
-                    localAi.downloadAndLoad { downloaded, total ->
+                    localAi.prepareAndLoad { downloaded, total ->
                         val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
                         runOnUiThread {
                             aiProgressState.value = fraction
                             val percent = (fraction * 100f).toInt()
-                            aiStatusState.value = "دریافت مدل آفلاین: " + percent + "٪"
+                            aiStatusState.value = "آماده‌سازی مدل: " + percent + "٪"
                         }
                     }
                     aiReadyState.value = true
                     aiProgressState.value = 1f
-                    aiStatusState.value = "هوش مصنوعی آفلاین آماده است؛ از این پس برای پاسخ‌گویی به اینترنت یا API نیاز ندارد."
+                    aiStatusState.value = "موتور هوش مصنوعی روی گوشی آماده است؛ پرسش‌ها بدون اینترنت و API پردازش می‌شوند."
                 } catch (error: Exception) {
                     aiStatusState.value = error.message ?: "دریافت یا بارگذاری مدل انجام نشد."
                 } finally {
@@ -379,7 +379,7 @@ private fun PersianAssistantScreen(
                 } else {
                     Spacer(Modifier.height(6.dp))
                     Button(onClick = prepareOfflineAi, modifier = Modifier.fillMaxWidth()) {
-                        Text("دریافت و فعال‌سازی هوش مصنوعی آفلاین · حدود ۴۲۹ مگابایت")
+                        Text("آماده‌سازی هوش مصنوعی داخلی")
                     }
                 }
             }

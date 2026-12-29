@@ -12,12 +12,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.security.MessageDigest
 
 /**
- * Fully on-device Persian chat. The only network operation is the one-time
- * download of public model weights; prompts and answers never leave the phone.
+ * Fully on-device Persian chat. The GGUF model is bundled in the APK.
+ * No prompts, answers, API keys, cloud endpoints, or model downloads.
  */
 class LocalAiEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -30,11 +29,12 @@ class LocalAiEngine(context: Context) {
     private var runtime: LlamaEngine? = null
 
     companion object {
-        const val MODEL_SIZE_HINT = 429_000_000L
-        private const val MIN_MODEL_BYTES = 350_000_000L
+        const val MODEL_SIZE_HINT = 449_839_104L
+        private const val MIN_MODEL_BYTES = 400_000_000L
         private const val MIN_FREE_SPACE_BYTES = 120_000_000L
-        private const val MODEL_URL =
-            "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf?download=true"
+        private const val ASSET_NAME = "models/Qwen3-0.6B-Q4_0.gguf"
+        private const val MODEL_SHA256 =
+            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
 
         private const val SYSTEM_PROMPT =
             "تو یک دستیار هوشمند و دقیق فارسی هستی. پاسخ را به فارسی روان و روشن بده. " +
@@ -43,12 +43,12 @@ class LocalAiEngine(context: Context) {
             "برای پرسش‌های ساده کوتاه و برای آموزش مرحله‌به‌مرحله توضیح کافی ارائه کن."
     }
 
-    fun hasDownloadedModel(): Boolean =
+    fun hasModelCopy(): Boolean =
         modelFile.isFile && modelFile.length() >= MIN_MODEL_BYTES
 
     suspend fun loadIfPresent(): Boolean = gate.withLock {
         withContext(Dispatchers.IO) {
-            if (!hasDownloadedModel()) return@withContext false
+            if (!hasModelCopy()) return@withContext false
             if (!isValidModel(modelFile)) {
                 modelFile.delete()
                 return@withContext false
@@ -58,13 +58,13 @@ class LocalAiEngine(context: Context) {
         }
     }
 
-    suspend fun downloadAndLoad(onProgress: (Long, Long) -> Unit) = gate.withLock {
+    suspend fun prepareAndLoad(onProgress: (Long, Long) -> Unit) = gate.withLock {
         withContext(Dispatchers.IO) {
             if (!isValidModel(modelFile)) {
                 if (modelFile.exists()) modelFile.delete()
-                downloadModel(onProgress)
+                copyBundledModel(onProgress)
             } else {
-                onProgress(modelFile.length(), modelFile.length())
+                onProgress(modelFile.length(), MODEL_SIZE_HINT)
             }
             loadRuntime()
         }
@@ -72,7 +72,7 @@ class LocalAiEngine(context: Context) {
 
     suspend fun reply(history: List<Pair<String, String>>): String = gate.withLock {
         withContext(Dispatchers.IO) {
-            val engine = runtime ?: throw IOException("موتور آفلاین هنوز آماده نیست؛ ابتدا مدل را دریافت کن.")
+            val engine = runtime ?: throw IOException("موتور آفلاین هنوز آماده نیست؛ ابتدا آماده‌سازی را انجام بده.")
             val messages = ArrayList<LlamaChatMessage>()
             messages.add(LlamaChatMessage("system", SYSTEM_PROMPT))
             history.takeLast(10).forEach { (role, content) ->
@@ -107,8 +107,22 @@ class LocalAiEngine(context: Context) {
 
     private fun isValidModel(file: File): Boolean {
         if (!file.isFile || file.length() < MIN_MODEL_BYTES) return false
+        if (!sha256(file).equals(MODEL_SHA256, ignoreCase = true)) return false
         val metadata = runCatching { LlamaEngine.readMetadata(file.absolutePath) }.getOrNull()
         return metadata?.architecture?.equals("qwen3", ignoreCase = true) == true
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(128 * 1024).use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun loadRuntime() {
@@ -131,73 +145,47 @@ class LocalAiEngine(context: Context) {
         }
     }
 
-    private fun downloadModel(onProgress: (Long, Long) -> Unit) {
+    private fun copyBundledModel(onProgress: (Long, Long) -> Unit) {
         if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
             throw IOException("ساخت پوشهٔ ذخیرهٔ مدل ممکن نشد.")
         }
-        val existing = if (partialFile.isFile) partialFile.length() else 0L
-        val requiredSpace = (MODEL_SIZE_HINT - existing).coerceAtLeast(0L) + MIN_FREE_SPACE_BYTES
+        val requiredSpace = MODEL_SIZE_HINT + MIN_FREE_SPACE_BYTES
         if (modelDirectory.usableSpace < requiredSpace) {
-            throw IOException("فضای خالی کافی نیست. برای دریافت مدل حدود ۴۳۰ مگابایت به‌علاوهٔ فضای موقت آزاد کن.")
-        }
-
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            connectTimeout = 20_000
-            readTimeout = 120_000
-            useCaches = false
-            setRequestProperty("Accept", "application/octet-stream")
-            setRequestProperty("User-Agent", "PersianAssistant-Offline/5.7")
-            if (existing > 0L) setRequestProperty("Range", "bytes=" + existing + "-")
+            throw IOException("فضای خالی کافی نیست؛ برای آماده‌سازی مدل داخلی حدود ۵۷۰ مگابایت فضای آزاد لازم است.")
         }
 
         try {
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }?.take(180).orEmpty()
-                throw IOException("دریافت مدل از منبع عمومی ناموفق بود (HTTP " + code + "). " + detail)
-            }
-
-            val append = existing > 0L && code == HttpURLConnection.HTTP_PARTIAL
-            val contentRangeTotal = connection.getHeaderField("Content-Range")
-                ?.substringAfterLast('/')?.toLongOrNull()
-            val contentLength = connection.contentLengthLong
-            val total = contentRangeTotal ?: if (contentLength > 0L) {
-                contentLength + if (append) existing else 0L
-            } else {
-                MODEL_SIZE_HINT
-            }
-
-            var downloaded = if (append) existing else 0L
-            FileOutputStream(partialFile, append).use { output ->
-                connection.inputStream.use { input ->
+            appContext.assets.open(ASSET_NAME).use { input ->
+                FileOutputStream(partialFile, false).use { output ->
                     val buffer = ByteArray(128 * 1024)
-                    var lastReport = downloaded
+                    var copied = 0L
+                    var lastReport = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded - lastReport >= 3_000_000L) {
-                            onProgress(downloaded, total)
-                            lastReport = downloaded
+                        copied += count
+                        if (copied - lastReport >= 3_000_000L) {
+                            onProgress(copied, MODEL_SIZE_HINT)
+                            lastReport = copied
                         }
                     }
                     output.fd.sync()
+                    onProgress(copied, MODEL_SIZE_HINT)
                 }
             }
-            onProgress(partialFile.length(), total)
+        } catch (error: Exception) {
+            partialFile.delete()
+            throw IOException("فایل مدل در APK پیدا نشد یا کپی آن ناموفق بود.", error)
+        }
 
-            if (partialFile.length() < MIN_MODEL_BYTES || !isValidModel(partialFile)) {
-                throw IOException("فایل مدل ناقص یا نامعتبر است؛ اتصال را بررسی کن و دوباره تلاش کن. فایل ناقص برای ادامهٔ دریافت نگه داشته شده است.")
-            }
-            if (modelFile.exists()) modelFile.delete()
-            if (!partialFile.renameTo(modelFile)) {
-                throw IOException("ذخیرهٔ فایل مدل در حافظهٔ داخلی ممکن نشد.")
-            }
-        } finally {
-            connection.disconnect()
+        if (!isValidModel(partialFile)) {
+            partialFile.delete()
+            throw IOException("صحت فایل مدل داخلی تأیید نشد؛ نصب برنامه را دوباره بررسی کن.")
+        }
+        if (modelFile.exists()) modelFile.delete()
+        if (!partialFile.renameTo(modelFile)) {
+            throw IOException("ذخیرهٔ مدل در حافظهٔ داخلی ممکن نشد.")
         }
     }
 }

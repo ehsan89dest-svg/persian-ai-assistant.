@@ -44,6 +44,21 @@ jobs:
           test "$(stat -c%s app/src/main/assets/models/tiny-ava-v2.onnx)" -eq 36034045
           sha256sum app/src/main/assets/models/*.onnx | tee app/src/main/assets/models/SHA256SUMS.txt
 
+      - name: بسته‌بندی مدل مکالمهٔ Qwen3 به‌صورت داخلی در APK
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/models
+          MODEL="app/src/main/assets/models/Qwen3-0.6B-Q4_0.gguf"
+          curl -fL --retry 4 --retry-delay 2 "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf?download=true" -o "$MODEL"
+          echo "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4  $MODEL" | sha256sum --check
+          test "$(stat -c%s "$MODEL")" -gt 400000000
+
+
+      - name: نصب ابزار کامپایل shader های Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslc
+          command -v glslc
       - name: آماده‌سازی موتور بومی llama.cpp
         run: |
           set -euo pipefail
