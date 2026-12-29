@@ -135,6 +135,8 @@ private fun PersianAssistantScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var showSetup by remember { mutableStateOf(!context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).getBoolean("seen", false)) }
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -165,6 +167,10 @@ private fun PersianAssistantScreen(
     }
 
     LaunchedEffect(Unit) { checkServer() }
+    LaunchedEffect(messages.size, busy) {
+        val count = messages.size + if (busy) 1 else 0
+        if (count > 0) listState.animateScrollToItem(count - 1)
+    }
 
     fun handleCommand(command: String) {
         sendAssistantCommand(
@@ -229,12 +235,47 @@ private fun PersianAssistantScreen(
         if (voiceEnabled) speak(message)
     }
 
+    if (showSetup) {
+        AlertDialog(
+            onDismissRequest = { showSetup = false },
+            title = { Text("راه‌اندازی دستیار فارسی") },
+            text = { Text("برای فرمان صوتی، اجازه میکروفون لازم است. برای کنترل برنامه‌ها، سرویس دسترس‌پذیری را خودت فعال کن. صدای فارسی و انتخاب دستیار پیش‌فرض نیز از تنظیمات اندروید انجام می‌شود. هیچ مجوزی بدون تأیید تو فعال نمی‌شود.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
+                    showSetup = false
+                }) { Text("متوجه شدم") }
+            },
+            dismissButton = { TextButton(onClick = { showSetup = false }) { Text("بعداً") } }
+        )
+    }
+    if (showServerDialog) {
+        AlertDialog(
+            onDismissRequest = { showServerDialog = false },
+            title = { Text("نشانی سرور هوش مصنوعی") },
+            text = {
+                OutlinedTextField(value = serverAddressInput, onValueChange = { serverAddressInput = it }, label = { Text("نشانی سرور") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        baleAi.saveAddress(serverAddressInput.trim())
+                        showServerDialog = false
+                        checkServer()
+                    } catch (_: Exception) {
+                        serverStatus = "نشانی سرور معتبر نیست."
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { showServerDialog = false }) { Text("انصراف") } }
+        )
+    }
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("دستیار هوشمند فارسی ۴٫۰", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("دستیار هوشمند فارسی ۵٫۰", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = serverStatus,
                     fontSize = 11.sp,
@@ -252,6 +293,7 @@ private fun PersianAssistantScreen(
             TextButton(onClick = { checkServer() }, enabled = !checkingServer) {
                 Text(if (checkingServer) "بررسی…" else "بررسی مدل")
             }
+            TextButton(onClick = { serverAddressInput = baleAi.address(); showServerDialog = true }) { Text("سرور") }
             TextButton(onClick = stopSpeaking) { Text("توقف صدا") }
         }
 
@@ -272,6 +314,7 @@ private fun PersianAssistantScreen(
 
         Spacer(Modifier.height(8.dp))
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
