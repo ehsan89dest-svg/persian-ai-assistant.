@@ -31,17 +31,19 @@ data class ChatMessage(val text: String, val isUser: Boolean)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val engine = AssistantEngine(this)
 
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val result = tts?.setLanguage(Locale.forLanguageTag("fa-IR"))
-                if (result == TextToSpeech.LANG_MISSING_DATA ||
-                    result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts?.language = Locale.getDefault()
+            runOnUiThread {
+                val engine = tts
+                if (status == TextToSpeech.SUCCESS && engine != null) {
+                    val result = engine.setLanguage(Locale.forLanguageTag("fa-IR"))
+                    ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
                 }
             }
         }
@@ -51,7 +53,9 @@ class MainActivity : ComponentActivity() {
                 PersianAssistantScreen(
                     engine = engine,
                     speak = { message ->
-                        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply")
+                        if (!ttsReady || tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "assistant_reply") == TextToSpeech.ERROR) {
+                            android.widget.Toast.makeText(this, "صدای فارسی در دسترس نیست؛ تنظیمات موتور گفتار فارسی را بررسی کن.", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 )
             }
