@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,41 +43,45 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.lifecycleScope
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import com.oncillaai.tinyava.data.SettingsState
+import com.oncillaai.tinyava.engine.PersianTextNormalizer
+import com.oncillaai.tinyava.engine.SimpleAudioPlayer
+import com.oncillaai.tinyava.engine.TinyAvaEngine
 
 data class ChatMessage(val text: String, val isUser: Boolean)
 
 class MainActivity : ComponentActivity() {
-    private var tts: TextToSpeech? = null
-    private val ttsReadyState = mutableStateOf(false)
-    private val ttsStatusState = mutableStateOf("در حال آماده‌سازی صدای فارسی…")
+    private val speechReadyState = mutableStateOf(false)
+    private val speechStatusState = mutableStateOf("موتور گفتار فارسی داخلی در حال آماده‌سازی…")
+    private lateinit var speechEngine: TinyAvaEngine
+    private val audioPlayer = SimpleAudioPlayer()
+    private val cancelSpeech = AtomicBoolean(false)
+    private var speechJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val engine = AssistantEngine(this)
         val baleAi = BaleAiClient(this)
-
-        tts = TextToSpeech(this) { status ->
-            runOnUiThread {
-                val speech = tts
-                if (status == TextToSpeech.SUCCESS && speech != null) {
-                    var result = speech.setLanguage(Locale.forLanguageTag("fa-IR"))
-                    if (result < TextToSpeech.LANG_AVAILABLE) result = speech.setLanguage(Locale("fa"))
-                    ttsReadyState.value = result >= TextToSpeech.LANG_AVAILABLE
-                    ttsStatusState.value = if (ttsReadyState.value) {
-                        speech.setSpeechRate(0.96f)
-                        "صدای فارسی آماده است"
-                    } else {
-                        "صدای فارسی روی موتور گفتار این گوشی نصب نیست"
-                    }
-                } else {
-                    ttsReadyState.value = false
-                    ttsStatusState.value = "موتور گفتار گوشی در دسترس نیست"
-                }
+        speechEngine = TinyAvaEngine.getInstance(this)
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { speechEngine.ensureLoaded() }
+                speechReadyState.value = speechEngine.isLoaded
+                speechStatusState.value = "موتور صدای فارسی داخلی آماده است؛ پخش کاملاً آفلاین"
+            } catch (_: Exception) {
+                speechReadyState.value = false
+                speechStatusState.value = "بارگذاری موتور صدای فارسی داخلی ناموفق بود."
             }
         }
-
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -99,27 +102,55 @@ class MainActivity : ComponentActivity() {
                 PersianAssistantScreen(
                     engine = engine,
                     baleAi = baleAi,
-                    ttsReady = ttsReadyState.value,
-                    ttsStatus = ttsStatusState.value,
-                    speak = { message ->
-                        val speech = tts
-                        if (ttsReadyState.value && speech != null) {
-                            if (speech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "persian_assistant_reply") == TextToSpeech.ERROR) {
-                                android.widget.Toast.makeText(this, "پخش پاسخ صوتی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
-                            }
-                        } else {
-                            android.widget.Toast.makeText(this, "برای پاسخ صوتی، صدای فارسی را در تنظیمات گفتار گوشی نصب کن.", android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    stopSpeaking = { tts?.stop() }
+                    speechReady = speechReadyState.value,
+                    speechStatus = speechStatusState.value,
+                    speak = { message -> speakPersian(message) },
+                    stopSpeaking = { stopPersianSpeech() }
                 )
             }
         }
     }
 
+    private fun speakPersian(text: String) {
+        if (!speechReadyState.value || !speechEngine.isLoaded) {
+            android.widget.Toast.makeText(this, "موتور صدای فارسی داخلی هنوز آماده نشده است.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        stopPersianSpeech()
+        cancelSpeech.set(false)
+        speechJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val sentences = PersianTextNormalizer.splitSentences(text).ifEmpty { listOf(text) }
+                val settings = SettingsState()
+                for (sentence in sentences) {
+                    if (cancelSpeech.get()) break
+                    val samples = speechEngine.synthesizeSentence(
+                        rawSentence = sentence,
+                        settings = settings,
+                        isCancelled = { cancelSpeech.get() }
+                    )
+                    if (cancelSpeech.get()) break
+                    if (samples.isNotEmpty()) {
+                        audioPlayer.playBlocking(speechEngine.floatToPcm16Bytes(samples)) { cancelSpeech.get() }
+                    }
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(this@MainActivity, "تولید یا پخش صدای فارسی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun stopPersianSpeech() {
+        cancelSpeech.set(true)
+        speechJob?.cancel()
+        speechJob = null
+        audioPlayer.stop()
+    }
+
     override fun onDestroy() {
-        tts?.stop()
-        tts?.shutdown()
+        stopPersianSpeech()
         super.onDestroy()
     }
 }
@@ -128,8 +159,8 @@ class MainActivity : ComponentActivity() {
 private fun PersianAssistantScreen(
     engine: AssistantEngine,
     baleAi: BaleAiClient,
-    ttsReady: Boolean,
-    ttsStatus: String,
+    speechReady: Boolean,
+    speechStatus: String,
     speak: (String) -> Unit,
     stopSpeaking: () -> Unit
 ) {
@@ -137,13 +168,32 @@ private fun PersianAssistantScreen(
     val scope = rememberCoroutineScope()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var showSetup by remember { mutableStateOf(!context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).getBoolean("seen", false)) }
+    val chatPrefs = remember {
+        context.getSharedPreferences("assistant_chat", android.content.Context.MODE_PRIVATE)
+    }
+    val welcomeMessage = ChatMessage(
+        "سلام! من دستیار هوشمند فارسی‌ات هستم. فرمان‌های گوشی را با مجوز تو اجرا می‌کنم و پرسش‌های گفت‌وگویی را به Apertus می‌فرستم.",
+        false
+    )
     val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                "سلام! من دستیار هوشمند فارسی‌ات هستم. فرمان‌های گوشی را با مجوز تو اجرا می‌کنم و پرسش‌های گفت‌وگویی را به Apertus می‌فرستم.",
-                false
-            )
-        )
+        val restored = runCatching {
+            val array = JSONArray(chatPrefs.getString("messages", "[]"))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val value = item.optString("text")
+                if (value.isBlank()) null else ChatMessage(value, item.optBoolean("isUser"))
+            }
+        }.getOrDefault(emptyList())
+        mutableStateListOf<ChatMessage>().apply {
+            if (restored.isEmpty()) add(welcomeMessage) else addAll(restored.takeLast(100))
+        }
+    }
+    LaunchedEffect(messages.size) {
+        val array = JSONArray()
+        messages.takeLast(100).forEach { item ->
+            array.put(JSONObject().put("text", item.text).put("isUser", item.isUser))
+        }
+        chatPrefs.edit().putString("messages", array.toString()).apply()
     }
 
     var input by remember { mutableStateOf("") }
@@ -283,7 +333,7 @@ private fun PersianAssistantScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("دستیار هوشمند فارسی ۵٫۰", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("دستیار هوشمند فارسی ۵٫۶", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = serverStatus,
                     fontSize = 11.sp,
@@ -299,26 +349,17 @@ private fun PersianAssistantScreen(
             Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { checkServer() }, enabled = !checkingServer) {
-                Text(if (checkingServer) "بررسی…" else "بررسی مدل")
+                Text(if (checkingServer) "بررسی…" else "بررسی اتصال")
             }
             TextButton(onClick = { serverAddressInput = baleAi.address(); showServerDialog = true }) { Text("سرور") }
             TextButton(onClick = stopSpeaking) { Text("توقف صدا") }
         }
 
-        if (!ttsReady) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ttsStatus, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                TextButton(onClick = {
-                    try {
-                        context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
-                    } catch (_: Exception) {
-                        try { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: Exception) { }
-                    }
-                }) { Text("نصب صدای فارسی") }
-            }
-        } else {
-            Text(ttsStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-        }
+        Text(
+            text = speechStatus,
+            fontSize = 11.sp,
+            color = if (speechReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Spacer(Modifier.height(8.dp))
         LazyColumn(
