@@ -27,6 +27,8 @@ class AssistantEngine(
         return text.trim()
             .replace("ي", "ی")
             .replace("ك", "ک")
+            .replace("‌", " ")
+            .replace(Regex("\\s+"), " ")
     }
 
     private fun flash(enabled: Boolean): String {
@@ -82,6 +84,7 @@ class AssistantEngine(
 
         val aliases = mapOf(
             "بله" to "بله",
+            "گوشی بله" to "بله",
             "تلگرام" to "Telegram",
             "واتساپ" to "WhatsApp",
             "اینستاگرام" to "Instagram",
@@ -105,6 +108,12 @@ class AssistantEngine(
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
 
+        val knownPackages = mapOf("بله" to listOf("ir.nasim", "ir.bale", "ir.bale.app"), "واتساپ" to listOf("com.whatsapp"), "تلگرام" to listOf("org.telegram.messenger"), "اینستاگرام" to listOf("com.instagram.android"))
+        val direct = knownPackages.entries.firstOrNull { it.key in command }?.value?.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+        if (direct != null) {
+            context.startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "برنامه $target باز شد."
+        }
         val apps = pm.queryIntentActivities(query, 0)
 
         val app = apps.firstOrNull {
@@ -210,7 +219,7 @@ class AssistantEngine(
 
             when {
 
-                "چراغ" in text &&
+                ("چراغ" in text || "فلش" in text) &&
                     "روشن" in text ->
                     flash(true)
 
@@ -219,14 +228,14 @@ class AssistantEngine(
                     flash(false)
 
                 "صدا" in text &&
-                    ("زیاد" in text ||
+                    ("زیاد" in text || "افزایش" in text ||
                      "بلند" in text) ->
                     changeVolume(
                         AudioManager.ADJUST_RAISE
                     )
 
                 "صدا" in text &&
-                    ("کم" in text ||
+                    ("کم" in text || "کاهش" in text ||
                      "پایین" in text) ->
                     changeVolume(
                         AudioManager.ADJUST_LOWER
@@ -252,9 +261,13 @@ class AssistantEngine(
                         "تنظیمات باز شد."
                     )
 
-                "باز کن" in text ||
-                    "بازش کن" in text ->
+                "باز کن" in text || "بازش کن" in text ||
+                    "وارد" in text || "اجرا کن" in text || "برو تو" in text ||
+                    ("برنامه" in text && listOf("بله", "تلگرام", "واتساپ", "اینستاگرام", "کروم", "یوتیوب").any { it in text }) ->
                     openApp(text)
+
+                ("خاموش کن" in text || "ریستارت" in text || "راه اندازی مجدد" in text) && ("گوشی" in text || "تلفن" in text) ->
+                    "خاموش یا راه اندازی مجدد گوشی نیاز به تأیید و دسترسی ویژه دستگاه دارد؛ از منوی پاور گوشی استفاده کن."
 
                 "سلام" in text ->
                     "سلام! آماده دریافت فرمان هستم."
