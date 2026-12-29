@@ -345,7 +345,7 @@ class AssistantEngine(private val context: Context) {
     private fun timer(command: String): String {
         val match = Regex("(\\d+)\\s*(ثانیه|دقیقه|ساعت)").find(command)
             ?: return "مدت تایمر را بگو؛ مثلاً: تایمر ۵ دقیقه."
-        val amount = match.groupValues[1].toIntOrNull() ?: return "مدت تایمر معتبر نیست."
+        val amount = match.groupValues[1].toLongOrNull() ?: return "مدت تایمر معتبر نیست."
         val seconds = when (match.groupValues[2]) {
             "ساعت" -> amount * 3600
             "دقیقه" -> amount * 60
@@ -463,6 +463,7 @@ class AssistantEngine(private val context: Context) {
             (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && (text.contains("روشن") || text.contains("خاموش")) -> true
             text.contains("صدا") && listOf("زیاد", "افزایش", "بلند", "کم", "کاهش", "پایین").any { text.contains(it) } -> true
             text.contains("تایمر") -> true
+            text == "راهنما" || text == "کمک" || text.contains("چه کار") -> true
             text.contains("آلارم") || text.contains("بیدارم کن") || (text.contains("زنگ") && listOf("صبح", "فردا", "ساعت").any { text.contains(it) }) -> true
             text.contains("تقویم") && listOf("ثبت", "اضافه", "یادداشت").any { text.contains(it) } -> true
             listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } -> true
@@ -552,6 +553,9 @@ class AssistantEngine(private val context: Context) {
 
                 text.contains("تایمر") ->
                     timer(text)
+
+                text == "راهنما" || text == "کمک" || text.contains("چه کار") ->
+                    "می‌توانم تماس و پیام را برای تأیید تو آماده کنم، چراغ‌قوه و صدا را کنترل کنم، برنامه‌ها را باز کنم، زنگ و تایمر تنظیم کنم، رویداد تقویم بسازم، وب را جستجو کنم و با مجوز تو صفحه را قفل کنم."
 
                 listOf("زنگ", "هشدار", "آلارم", "بیدارم کن").any { text.contains(it) } ->
                     alarm(text)
