@@ -1,120 +1,184 @@
 package ir.persianai.assistant
 
 import android.content.Context
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
-import java.security.MessageDigest
 
-/** Local-only conversational inference. No token, account, or Termux required. */
+/**
+ * Connects to the user's own Bale AI Flask server.
+ * The server must use Apertus as its sole conversational model.
+ * Same-phone Termux is the default; remote servers must use HTTPS.
+ * No API key or model weights are embedded in this APK.
+ */
 class BaleAiClient(context: Context) {
-    private val appContext = context.applicationContext
-    private val model = File(appContext.filesDir, "qwen3-0.6b-v1.litertlm")
-    private val lock = Mutex()
-    private var engine: Engine? = null
+    private val prefs = context.applicationContext.getSharedPreferences("bale_server", Context.MODE_PRIVATE)
 
     companion object {
-        const val DEFAULT_BASE_URL = "آفلاین روی گوشی"
-        private const val MODEL_URL = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/e6687177e00897731e7716267eebd4eba0dde7c2/Qwen3-0.6B.litertlm"
-        private const val MODEL_SHA256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"
-        private const val MODEL_BYTES = 613722264L
+        const val DEFAULT_BASE_URL = "http://localhost:5000"
+        private const val PREF_BASE_URL = "base_url"
     }
 
-    fun address(): String = DEFAULT_BASE_URL
-    fun saveAddress(raw: String): Boolean = false
-    fun resetAddress() {}
+    fun address(): String = prefs.getString(PREF_BASE_URL, null) ?: DEFAULT_BASE_URL
+
+    fun saveAddress(raw: String): Boolean {
+        val value = raw.trim().trimEnd('/')
+        val uri = try { URI(value) } catch (_: Exception) { return false }
+        val host = uri.host?.lowercase() ?: return false
+        val localHttp = uri.scheme.equals("http", true) &&
+            (host == "localhost" || host == "127.0.0.1")
+        val secureHttps = uri.scheme.equals("https", true)
+        if (!localHttp && !secureHttps) return false
+        if (uri.userInfo != null || uri.query != null || uri.fragment != null) return false
+        if (uri.path.isNotBlank() && uri.path != "/") return false
+        prefs.edit().putString(PREF_BASE_URL, value).apply()
+        return true
+    }
+
+    fun resetAddress() {
+        prefs.edit().remove(PREF_BASE_URL).apply()
+    }
 
     suspend fun healthCheck(): String = withContext(Dispatchers.IO) {
-        if (engine != null) "هوش مصنوعی آفلاین آماده است"
-        else if (model.isFile && model.length() == MODEL_BYTES) "مدل روی گوشی موجود است؛ با اولین پیام راه‌اندازی می‌شود"
-        else "مدل آفلاین: با اولین پرسش، فایل ۶۱۴ مگابایتی دریافت می‌شود"
-    }
-
-    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
-
-    private fun verify(file: File): Boolean {
-        if (!file.isFile || file.length() != MODEL_BYTES) return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(128 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        return hex(digest.digest()) == MODEL_SHA256
-    }
-
-    private fun ensureModel() {
-        if (verify(model)) return
-        model.delete()
-        val tmp = File(appContext.filesDir, "qwen3-0.6b-v1.part")
-        tmp.delete()
-        var conn: HttpURLConnection? = null
+        val connection = openConnection("${address()}/api/health")
         try {
-            conn = URL(MODEL_URL).openConnection() as HttpURLConnection
-            conn.connectTimeout = 30_000
-            conn.readTimeout = 90_000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("Accept-Encoding", "identity")
-            if (conn.responseCode !in 200..299) error("دریافت مدل ناموفق بود: HTTP ${conn.responseCode}")
-            val digest = MessageDigest.getInstance("SHA-256")
-            conn.inputStream.buffered().use { input ->
-                tmp.outputStream().buffered().use { out ->
-                    val buffer = ByteArray(128 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        total += n
-                        if (total > MODEL_BYTES) error("اندازه فایل مدل نامعتبر است")
-                        digest.update(buffer, 0, n)
-                        out.write(buffer, 0, n)
-                    }
-                }
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 7000
+            connection.readTimeout = 9000
+            connection.setRequestProperty("Accept", "application/json")
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("سرور Bale AI پاسخ نداد (کد $code).")
+            val body = readBody(connection)
+            val json = try { JSONObject(body) } catch (_: Exception) { null }
+            if (json != null && json.has("ok") && !json.optBoolean("ok", false)) {
+                throw IOException("سرور در دسترس است، اما وضعیت سلامت آن ناموفق است.")
             }
-            if (tmp.length() != MODEL_BYTES || hex(digest.digest()) != MODEL_SHA256) {
-                error("سلامت فایل مدل تأیید نشد؛ دوباره تلاش کن.")
-            }
-            if (!tmp.renameTo(model)) error("ذخیره مدل ممکن نشد؛ فضای خالی گوشی را بررسی کن.")
+            "اتصال به سرور Bale AI برقرار است؛ برای پاسخ‌گویی باید Apertus روی سرور فعال باشد."
+        } catch (error: Exception) {
+            throw IOException(userFriendlyError(error), error)
         } finally {
-            conn?.disconnect()
-            tmp.delete()
+            connection.disconnect()
         }
     }
 
     suspend fun reply(history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
-        lock.withLock {
-            ensureModel()
-            val active = engine ?: Engine(EngineConfig(modelPath = model.absolutePath)).also {
-                try { it.initialize() } catch (e: Exception) { it.close(); throw e }
-                engine = it
+        val userText = history.lastOrNull { it.first == "user" }?.second?.trim().orEmpty()
+        if (userText.isBlank()) throw IOException("متن پرسش خالی است.")
+
+        val messages = JSONArray()
+        history.takeLast(12).forEach { (role, text) ->
+            if ((role == "user" || role == "assistant") && text.isNotBlank()) {
+                messages.put(JSONObject().put("role", role).put("content", text))
             }
-            val prompt = buildString {
-                appendLine("به فارسی روان، کوتاه و دوستانه پاسخ بده. اگر چیزی را نمی‌دانی صادقانه بگو. ادعای اجرای فرمان گوشی نکن.")
-                history.takeLast(8).forEach { (role, text) ->
-                    append(if (role == "user") "کاربر: " else "دستیار: ")
-                    appendLine(text.take(1200))
-                }
-                append("پاسخ به آخرین پیام کاربر:")
-            }
+        }
+
+        val payload = JSONObject()
+            .put("message", userText)
+            .put("text", userText)
+            .put("prompt", userText)
+            .put("history", messages)
+            .put("messages", messages)
+            .put(
+                "system_prompt",
+                "تو دستیار گفت‌وگویی فارسی هستی و فقط از مدل Apertus پاسخ می‌گیری. پاسخ را طبیعی و روشن بده. هرگز ادعا نکن عملی را روی گوشی انجام داده‌ای مگر برنامه نتیجه آن را تأیید کرده باشد. برای ارسال پیام یا برقراری تماس، تأیید خود کاربر لازم است."
+            )
+            .put("instructions", "پاسخ را به فارسی روان ارائه کن و زمینه گفت‌وگو را حفظ کن.")
+
+        val endpoints = listOf("/api/assistant", "/api/chat")
+        var lastFailure: Exception? = null
+
+        for (path in endpoints) {
+            val connection = openConnection(address() + path)
             try {
-                active.createConversation().use { conversation ->
-                    val answer = conversation.sendMessage(prompt).toString().trim()
-                    answer.takeIf { it.isNotBlank() } ?: "پاسخی دریافت نشد؛ دوباره تلاش کن."
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 12000
+                connection.readTimeout = 90000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.setRequestProperty("Accept", "application/json, text/plain")
+                connection.setRequestProperty("User-Agent", "PersianAI-Android/4.0")
+                connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
+
+                val code = connection.responseCode
+                val response = readBody(connection)
+                if (code in 200..299) {
+                    val answer = extractAnswer(response)
+                    if (!answer.isNullOrBlank()) return@withContext answer
+                    lastFailure = IOException("سرور پاسخ داد، اما قالب پاسخ شناخته‌شده نبود.")
+                } else {
+                    lastFailure = IOException("درخواست به $path ناموفق بود (کد $code).")
+                    if (code !in listOf(400, 404, 405, 422)) break
                 }
-            } catch (e: Exception) {
-                engine?.close()
-                engine = null
-                throw IllegalStateException("مدل محلی روی این گوشی پاسخ نداد؛ حافظه و سازگاری دستگاه را بررسی کن.", e)
+            } catch (error: Exception) {
+                lastFailure = error
+                if (error !is IOException || !error.message.orEmpty().contains("کد")) break
+            } finally {
+                connection.disconnect()
             }
+        }
+
+        throw IOException(userFriendlyError(lastFailure ?: IOException("پاسخی دریافت نشد.")), lastFailure)
+    }
+
+    private fun openConnection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            useCaches = false
+        }
+
+    private fun readBody(connection: HttpURLConnection): String {
+        val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+        return stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+    }
+
+    private fun extractAnswer(body: String): String? {
+        val trimmed = body.trim()
+        if (trimmed.isBlank()) return null
+        val json = try { JSONObject(trimmed) } catch (_: Exception) { null }
+        if (json == null) return trimmed
+
+        fun fromObject(obj: JSONObject, depth: Int = 0): String? {
+            if (depth > 4) return null
+            val keys = listOf("reply", "response", "answer", "text", "output", "content", "result", "data")
+            for (key in keys) {
+                val value = obj.opt(key) ?: continue
+                when (value) {
+                    is String -> if (value.isNotBlank() && value != "null") return value.trim()
+                    is JSONObject -> fromObject(value, depth + 1)?.let { return it }
+                    is JSONArray -> {
+                        for (index in 0 until value.length()) {
+                            val item = value.optJSONObject(index)
+                            if (item != null) fromObject(item, depth + 1)?.let { return it }
+                        }
+                    }
+                }
+            }
+            val choices = obj.optJSONArray("choices")
+            val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+            return content.takeIf { it.isNotBlank() && it != "null" }?.trim()
+        }
+
+        return fromObject(json)
+    }
+
+    private fun userFriendlyError(error: Exception): String {
+        val message = error.message.orEmpty()
+        return when {
+            message.contains("Unable to resolve host", true) ||
+                message.contains("Failed to connect", true) ||
+                message.contains("Connection refused", true) ->
+                "به سرور Bale AI وصل نشدم. بررسی کن Flask در Termux اجرا باشد و روی پورت ۵۰۰۰ گوش کند."
+            message.contains("timeout", true) ->
+                "پاسخ Apertus دیر رسید. وضعیت مدل و سرور Termux را بررسی کن."
+            message.contains("cleartext", true) ->
+                "اتصال محلی مجاز نیست. برای همین گوشی از localhost استفاده کن؛ سرور راه دور باید HTTPS داشته باشد."
+            message.contains("کد ") -> message
+            else -> message.ifBlank { "ارتباط با سرور Apertus ناموفق بود." }
         }
     }
 }

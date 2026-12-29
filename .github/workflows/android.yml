@@ -1,4 +1,4 @@
-name: Build Persian AI Assistant
+name: Build Persian AI Assistant 4
 
 on:
   push:
@@ -7,13 +7,14 @@ on:
       - diagnostic-write-access
       - bale-ai-super-app-v2
       - v3-offline-qwen
+      - agent-apertus-4.0
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -37,7 +38,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۲
+      - name: ساخت APK نسخه ۴
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -46,12 +47,28 @@ jobs:
           file app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
 
-      - name: بارگذاری APK
+      - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-3.0.0-debug
+          name: Persian-AI-Assistant-4.0.0-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: انتشار لینک دانلود مستقیم APK
+        if: github.ref == 'refs/heads/agent-apertus-4.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="v4.0.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Persian AI Assistant 4.0.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
+          gh release create "${TAG}" \
+            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-4.0.0-debug.apk" \
+            "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
+            --title "Persian AI Assistant 4.0.0 (debug)" \
+            --notes "${NOTES}" \
+            --target "${GITHUB_SHA}" \
+            --prerelease

@@ -7,19 +7,34 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -65,7 +80,22 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFF262C32),
+                    onPrimary = Color.White,
+                    secondary = Color(0xFF7C8791),
+                    onSecondary = Color.White,
+                    background = Color(0xFFF4F5F6),
+                    onBackground = Color(0xFF20252A),
+                    surface = Color.White,
+                    onSurface = Color(0xFF20252A),
+                    surfaceVariant = Color(0xFFE7EAED),
+                    onSurfaceVariant = Color(0xFF59636D),
+                    primaryContainer = Color(0xFFE2E6E9),
+                    onPrimaryContainer = Color(0xFF20252A)
+                )
+            ) {
                 PersianAssistantScreen(
                     engine = engine,
                     baleAi = baleAi,
@@ -108,7 +138,7 @@ private fun PersianAssistantScreen(
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "سلام! من دستیار هوشمند فارسی‌ات هستم. می‌توانی طبیعی صحبت کنی؛ سلام و فرمان‌های پشتیبانی‌شده فوری‌اند؛ پرسش‌های دیگر از هوش مصنوعی محلی پاسخ می‌گیرند.",
+                "سلام! من دستیار هوشمند فارسی‌ات هستم. فرمان‌های گوشی را با مجوز تو اجرا می‌کنم و پرسش‌های گفت‌وگویی را به Apertus می‌فرستم.",
                 false
             )
         )
@@ -119,7 +149,7 @@ private fun PersianAssistantScreen(
     var busy by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
     var serverAddressInput by remember { mutableStateOf(baleAi.address()) }
-    var serverStatus by remember { mutableStateOf("در حال بررسی هوش مصنوعی آفلاین…") }
+    var serverStatus by remember { mutableStateOf("در حال بررسی اتصال به سرور Apertus…") }
     var checkingServer by remember { mutableStateOf(false) }
 
     fun checkServer() {
@@ -204,15 +234,15 @@ private fun PersianAssistantScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("دستیار هوشمند فارسی", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("دستیار هوشمند فارسی ۴٫۰", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = serverStatus,
                     fontSize = 11.sp,
-                    color = if (serverStatus.contains("آماده")) MaterialTheme.colorScheme.primary
+                    color = if (serverStatus.contains("برقرار") || serverStatus.contains("آماده")) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
+            AssistantOrb(isThinking = busy)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,9 +363,69 @@ private fun PersianAssistantScreen(
                 }
             }
         ) { Text("انتخاب به‌عنوان دستیار پیش‌فرض") }
+
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            onClick = {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (_: Exception) {
+                    messages.add(ChatMessage("تنظیمات دسترس‌پذیری این گوشی باز نشد.", false))
+                }
+            }
+        ) { Text("فعال‌سازی کنترل برنامه‌ها و بله") }
+        Text(
+            "برای آماده‌سازی پیام در بله، سرویس دستیار را خودت در تنظیمات دسترس‌پذیری فعال کن. ارسال پیام خودکار نیست.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+        )
     }
 
 
+}
+
+@Composable
+private fun AssistantOrb(isThinking: Boolean) {
+    val transition = rememberInfiniteTransition(label = "assistant-orbit")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (isThinking) 2200 else 8500,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "assistant-orbit-rotation"
+    )
+    Box(
+        modifier = Modifier.size(82.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(76.dp).rotate(rotation)) {
+            drawCircle(
+                color = Color(0xFFB7BEC5),
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawCircle(
+                color = Color(0xFF717C86),
+                radius = size.minDimension * 0.39f,
+                center = Offset(size.width * 0.5f, size.height * 0.24f),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+        Box(
+            modifier = Modifier.size(48.dp).background(Color(0xFF262C32), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
+    }
 }
 
 private fun sendAssistantCommand(
@@ -386,7 +476,7 @@ private fun sendAssistantCommand(
         val response = try {
             baleAi.reply(history)
         } catch (error: Exception) {
-            error.message ?: "هوش مصنوعی محلی پاسخ نداد؛ اتصال اینترنت برای دریافت اولیه مدل یا فضای خالی گوشی را بررسی کن."
+            error.message ?: "سرور Apertus پاسخ نداد؛ اتصال اینترنت برای اجرای Flask در Termux و وضعیت مدل Apertus را بررسی کن."
         }
         messages.add(ChatMessage(response, false))
         setBusy(false)

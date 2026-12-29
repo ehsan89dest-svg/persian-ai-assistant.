@@ -3,6 +3,8 @@ package ir.persianai.assistant
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -128,7 +130,13 @@ class AssistantEngine(private val context: Context) {
         )
         if (permissionMessage.isNotEmpty()) return null to permissionMessage
 
-        val matches = findContact(recipient)
+        val normalizedRecipient = normalize(recipient).replace(" ", "")
+        val aliases = when (normalizedRecipient) {
+            "مادرم", "مامانم", "مادر", "مامان" -> listOf(recipient, "مامان", "مادر")
+            "پدرم", "بابام", "بابا" -> listOf(recipient, "بابا", "پدر")
+            else -> listOf(recipient)
+        }
+        val matches = aliases.flatMap { findContact(it) }.distinctBy { it.number }
         if (matches.isEmpty()) {
             return null to ("مخاطبی با نام «" + recipient + "» در دفترچه تلفن پیدا نشد.")
         }
@@ -168,6 +176,66 @@ class AssistantEngine(private val context: Context) {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(dialIntent)
         return "شماره " + selected.name + " در شماره‌گیر باز شد. برای برقراری تماس، دکمه تماس را خودت بزن."
+    }
+
+
+    private fun isBaleMessageCommand(text: String): Boolean =
+        text.contains("بله") &&
+            listOf("پیام بده", "پیام بفرست", "پیام ارسال کن").any { text.contains(it) }
+
+    /**
+     * Opens the explicitly requested Bale chat and prepares a draft.
+     * Accessibility is used only after the user enables it.
+     * This method never presses the Send button.
+     */
+    private fun sendBaleMessage(command: String): String {
+        val patterns = listOf(
+            Regex("""(?:به|برای)\s+(.+?)\s+(?:در|توی|داخل)\s+بله\s+(?:پیام بده|پیام بفرست|پیام ارسال کن)(?:\s+(.+))?"""),
+            Regex("""(?:در|توی|داخل)\s+بله\s+(?:به|برای)\s+(.+?)\s+(?:پیام بده|پیام بفرست|پیام ارسال کن)(?:\s+(.+))?""")
+        )
+        val match = patterns.firstNotNullOfOrNull { it.find(command) }
+            ?: return "مثلاً بگو: «به علی در بله پیام بده سلام، فردا می‌بینمت»."
+        val recipient = match.groupValues[1].trim()
+        val body = match.groupValues.getOrNull(2)?.trim().orEmpty()
+        if (recipient.isBlank()) return "نام مخاطب بله را مشخص کن."
+        if (body.isBlank()) return "متن پیام را هم بگو؛ مثلاً: «به علی در بله پیام بده سلام»."
+
+        val accessibilityManager = context.getSystemService(AccessibilityManager::class.java)
+        val enabled = accessibilityManager
+            ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            ?.any { service ->
+                val info = service.resolveInfo?.serviceInfo
+                info?.packageName == context.packageName &&
+                    info.name == FloatingAccessService::class.java.name
+            } == true
+
+        if (!enabled) {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return "برای آماده‌کردن پیش‌نویس در بله، سرویس دستیار را خودت در تنظیمات دسترس‌پذیری فعال کن؛ سپس همین فرمان را دوباره بگو. ارسال نهایی با تأیید خودت است."
+        }
+
+        val launchIntent = listOf("ir.nasim", "ir.bale", "ir.bale.app")
+            .firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+            ?: return "برنامه بله روی گوشی پیدا نشد یا قابل اجرا نیست."
+
+        context.getSharedPreferences("bale_messenger_agent", Context.MODE_PRIVATE).edit()
+            .putString("recipient", recipient)
+            .putString("message", body)
+            .putString("stage", "find_target")
+            .putLong("created_at", System.currentTimeMillis())
+            .remove("clicked_at")
+            .apply()
+
+        return try {
+            context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "بله باز شد. تلاش می‌کنم گفت‌وگوی «" + recipient + "» را پیدا و متن را در کادر پیام آماده کنم؛ مخاطب و متن را بررسی کن و فقط خودت دکمه ارسال را بزن."
+        } catch (_: Exception) {
+            context.getSharedPreferences("bale_messenger_agent", Context.MODE_PRIVATE).edit().clear().apply()
+            "بازکردن بله ممکن نشد. برنامه را بررسی کن و دوباره تلاش کن."
+        }
     }
 
     private fun sendMessage(command: String): String {
@@ -389,6 +457,7 @@ class AssistantEngine(private val context: Context) {
         val text = normalize(command)
         if (text.isBlank()) return false
         return when {
+            isBaleMessageCommand(text) -> true
             Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) -> true
             listOf("زنگ بزن", "تماس بگیر", "تماس بده").any { text.contains(it) } -> true
             (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && (text.contains("روشن") || text.contains("خاموش")) -> true
@@ -460,6 +529,9 @@ class AssistantEngine(private val context: Context) {
 
         return try {
             when {
+                isBaleMessageCommand(text) ->
+                    sendBaleMessage(text)
+
                 Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) ->
                     sendMessage(text)
 
