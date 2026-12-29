@@ -352,7 +352,20 @@ private fun sendAssistantCommand(
     if (clean.isBlank()) return
     messages.add(ChatMessage(clean, true))
 
-    val normalized = clean.lowercase(Locale.forLanguageTag("fa")).trim().trimEnd('!', '！', '؟', '?', '.', ' ')\n    val quick = when (normalized) {\n        "سلام", "سلام خوبی", "سلام خوبی؟", "درود", "سلام چطوری", "صبح بخیر", "شب بخیر" -> "سلام! 😊 خوبی؟ چطور کمکت کنم؟"\n        "خوبی", "چطوری", "حالت چطوره" -> "ممنون، آماده‌ام کمکت کنم!"\n        "ممنون", "مرسی", "خیلی ممنون" -> "خواهش می‌کنم!"\n        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من دستیار هوشمند فارسی‌ام؛ می‌توانم فرمان‌های گوشی را اجرا کنم و به پرسش‌ها پاسخ بدهم."\n        else -> null\n    }\n    if (quick != null) {\n        messages.add(ChatMessage(quick, false))\n        if (voiceEnabled) speak(quick)\n        return\n    }\n    if (engine.handlesLocally(clean)) {
+    val normalized = clean.lowercase(Locale.forLanguageTag("fa")).trim().trimEnd('!', '！', '؟', '?', '.', ' ')
+    val quick = when (normalized) {
+        "سلام", "سلام خوبی", "سلام خوبی؟", "درود", "سلام چطوری", "صبح بخیر", "شب بخیر" -> "سلام! 😊 خوبی؟ چطور کمکت کنم؟"
+        "خوبی", "چطوری", "حالت چطوره" -> "ممنون، آماده‌ام کمکت کنم!"
+        "ممنون", "مرسی", "خیلی ممنون" -> "خواهش می‌کنم!"
+        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من دستیار هوشمند فارسی‌ام؛ می‌توانم فرمان‌های گوشی را اجرا کنم و به پرسش‌ها پاسخ بدهم."
+        else -> null
+    }
+    if (quick != null) {
+        messages.add(ChatMessage(quick, false))
+        if (voiceEnabled) speak(quick)
+        return
+    }
+    if (engine.handlesLocally(clean)) {
         val response = try {
             engine.execute(clean)
         } catch (_: SecurityException) {
