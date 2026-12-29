@@ -12,8 +12,8 @@ android {
         applicationId = "ir.persianai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.0"
+        versionCode = 5
+        versionName = "3.0.0"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
@@ -40,6 +40,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation(
         platform("androidx.compose:compose-bom:2024.12.01")
     )
