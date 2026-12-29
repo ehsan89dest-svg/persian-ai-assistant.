@@ -2,24 +2,35 @@ package ir.persianai.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.provider.AlarmClock
 import android.provider.Settings
 
 class AssistantEngine(
     private val context: Context
 ) {
+
     private val audioManager =
         context.getSystemService(AudioManager::class.java)
 
     private val cameraManager =
         context.getSystemService(CameraManager::class.java)
 
-    private fun setFlash(enabled: Boolean): String {
+    private fun normalize(text: String): String {
+        return text.trim()
+            .replace("ي", "ی")
+            .replace("ك", "ک")
+    }
+
+    private fun flash(enabled: Boolean): String {
+
         if (context.checkSelfPermission(
                 Manifest.permission.CAMERA
             ) != PackageManager.PERMISSION_GRANTED
@@ -28,17 +39,21 @@ class AssistantEngine(
                 arrayOf(Manifest.permission.CAMERA),
                 101
             )
-            return "لطفاً اجازه دوربین را بده و دوباره فرمان چراغ‌قوه را بگو."
+            return "لطفاً اجازه دوربین را بده و دوباره فرمان را بگو."
         }
 
-        val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
-            val info = cameraManager.getCameraCharacteristics(id)
-            info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
-                info.get(CameraCharacteristics.LENS_FACING) ==
-                CameraCharacteristics.LENS_FACING_BACK
-        } ?: return "چراغ‌قوه در این دستگاه پیدا نشد."
+        val id = cameraManager.cameraIdList.firstOrNull {
+            val info = cameraManager.getCameraCharacteristics(it)
 
-        cameraManager.setTorchMode(cameraId, enabled)
+            info.get(
+                CameraCharacteristics.FLASH_INFO_AVAILABLE
+            ) == true &&
+                info.get(
+                    CameraCharacteristics.LENS_FACING
+                ) == CameraCharacteristics.LENS_FACING_BACK
+        } ?: return "چراغ‌قوه پیدا نشد."
+
+        cameraManager.setTorchMode(id, enabled)
 
         return if (enabled)
             "چراغ‌قوه روشن شد."
@@ -46,50 +61,216 @@ class AssistantEngine(
             "چراغ‌قوه خاموش شد."
     }
 
-    fun execute(command: String): String {
-        val text = command
+    private fun changeVolume(direction: Int): String {
+
+        audioManager.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            direction,
+            AudioManager.FLAG_SHOW_UI
+        )
+
+        return if (
+            direction == AudioManager.ADJUST_RAISE
+        ) {
+            "صدای رسانه بیشتر شد."
+        } else {
+            "صدای رسانه کمتر شد."
+        }
+    }
+
+    private fun openApp(command: String): String {
+
+        val aliases = mapOf(
+            "بله" to "بله",
+            "تلگرام" to "Telegram",
+            "واتساپ" to "WhatsApp",
+            "اینستاگرام" to "Instagram",
+            "کروم" to "Chrome",
+            "یوتیوب" to "YouTube",
+            "دوربین" to "Camera",
+            "ماشین حساب" to "Calculator",
+            "نقشه" to "Maps"
+        )
+
+        val target = aliases.entries.firstOrNull {
+            it.key in command
+        }?.value ?: command
+            .replace("باز کن", "")
+            .replace("را", "")
             .trim()
-            .replace("ي", "ی")
-            .replace("ك", "ک")
+
+        val pm = context.packageManager
+
+        val query = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+
+        val apps = pm.queryIntentActivities(query, 0)
+
+        val app = apps.firstOrNull {
+            it.loadLabel(pm)
+                .toString()
+                .equals(target, ignoreCase = true)
+        } ?: return "برنامه $target پیدا نشد."
+
+        val launchIntent =
+            pm.getLaunchIntentForPackage(
+                app.activityInfo.packageName
+            ) ?: return "این برنامه قابل اجرا نیست."
+
+        context.startActivity(
+            launchIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+            )
+        )
+
+        return "برنامه ${app.loadLabel(pm)} باز شد."
+    }
+
+    private fun alarm(command: String): String {
+
+        val normalized = command
+            .replace("۰", "0")
+            .replace("۱", "1")
+            .replace("۲", "2")
+            .replace("۳", "3")
+            .replace("۴", "4")
+            .replace("۵", "5")
+            .replace("۶", "6")
+            .replace("۷", "7")
+            .replace("۸", "8")
+            .replace("۹", "9")
+
+        val match = Regex(
+            """(\d{1,2})[:：](\d{1,2})"""
+        ).find(normalized)
+
+        val intent = Intent(
+            AlarmClock.ACTION_SET_ALARM
+        ).apply {
+            if (match != null) {
+                val hour =
+                    match.groupValues[1].toInt()
+
+                val minute =
+                    match.groupValues[2].toInt()
+
+                if (hour !in 0..23 ||
+                    minute !in 0..59
+                ) {
+                    return "زمان واردشده معتبر نیست."
+                }
+
+                putExtra(
+                    AlarmClock.EXTRA_HOUR,
+                    hour
+                )
+
+                putExtra(
+                    AlarmClock.EXTRA_MINUTES,
+                    minute
+                )
+            }
+
+            putExtra(
+                AlarmClock.EXTRA_MESSAGE,
+                "دستیار هوشمند فارسی"
+            )
+
+            putExtra(
+                AlarmClock.EXTRA_SKIP_UI,
+                false
+            )
+        }
+
+        context.startActivity(intent)
+
+        return "صفحه تنظیم زنگ هشدار باز شد."
+    }
+
+    private fun openSettings(
+        action: String,
+        message: String
+    ): String {
+
+        context.startActivity(Intent(action))
+
+        return message
+    }
+
+    fun execute(command: String): String {
+
+        val text = normalize(command)
+
+        if (text.isEmpty()) {
+            return "لطفاً فرمانت را وارد کن."
+        }
 
         return try {
+
             when {
-                "چراغ" in text && "روشن" in text ->
-                    setFlash(true)
 
-                "چراغ" in text && "خاموش" in text ->
-                    setFlash(false)
+                "چراغ" in text &&
+                    "روشن" in text ->
+                    flash(true)
 
-                "صدا" in text && "زیاد" in text -> {
-                    audioManager.adjustStreamVolume(
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.ADJUST_RAISE,
-                        AudioManager.FLAG_SHOW_UI
+                "چراغ" in text &&
+                    "خاموش" in text ->
+                    flash(false)
+
+                "صدا" in text &&
+                    ("زیاد" in text ||
+                     "بلند" in text) ->
+                    changeVolume(
+                        AudioManager.ADJUST_RAISE
                     )
-                    "صدای رسانه بیشتر شد."
-                }
 
-                "صدا" in text && "کم" in text -> {
-                    audioManager.adjustStreamVolume(
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.ADJUST_LOWER,
-                        AudioManager.FLAG_SHOW_UI
+                "صدا" in text &&
+                    ("کم" in text ||
+                     "پایین" in text) ->
+                    changeVolume(
+                        AudioManager.ADJUST_LOWER
                     )
-                    "صدای رسانه کمتر شد."
-                }
 
-                "تنظیمات" in text -> {
-                    context.startActivity(
-                        Intent(Settings.ACTION_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                "زنگ" in text ||
+                    "هشدار" in text ||
+                    "آلارم" in text ->
+                    alarm(text)
+
+                "مزاحم نشو" in text ||
+                    "حالت مطالعه" in text ||
+                    "حالت خواب" in text ->
+                    openSettings(
+                        Settings
+                            .ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                        "صفحه مجوز مزاحم نشوید باز شد."
                     )
-                    "تنظیمات باز شد."
-                }
 
-                else -> "این فرمان هنوز پشتیبانی نمی‌شود."
+                "تنظیمات" in text ->
+                    openSettings(
+                        Settings.ACTION_SETTINGS,
+                        "تنظیمات باز شد."
+                    )
+
+                "باز کن" in text ||
+                    "بازش کن" in text ->
+                    openApp(text)
+
+                "سلام" in text ->
+                    "سلام! آماده دریافت فرمان هستم."
+
+                "چه کارهایی" in text ->
+                    "می‌توانم چراغ‌قوه، صدای رسانه، باز کردن برنامه‌ها و تنظیم زنگ هشدار را مدیریت کنم."
+
+                else ->
+                    "این فرمان هنوز پشتیبانی نمی‌شود."
             }
+
+        } catch (_: SecurityException) {
+            "مجوز لازم برای اجرای فرمان داده نشده است."
+
         } catch (_: Exception) {
-            "اجرای فرمان ممکن نشد. مجوزها و وضعیت دستگاه را بررسی کن."
+            "اجرای فرمان ممکن نشد یا دستگاه از آن پشتیبانی نمی‌کند."
         }
     }
 }
