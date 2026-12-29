@@ -11,11 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextStyle
 
 data class ChatMessage(
     val text: String,
@@ -27,23 +28,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val engine = AssistantEngine(this)
+
         setContent {
             MaterialTheme {
-                PersianAssistantScreen()
+                PersianAssistantScreen(engine)
             }
         }
     }
 }
 
 @Composable
-fun PersianAssistantScreen() {
+fun PersianAssistantScreen(engine: AssistantEngine) {
 
     var input by remember { mutableStateOf("") }
 
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "سلام! من دستیار هوشمند فارسی هستم. چطور می‌توانم کمکت کنم؟",
+                "سلام! من دستیار هوشمند فارسی هستم. فرمانت را بنویس.",
                 false
             )
         )
@@ -55,7 +58,6 @@ fun PersianAssistantScreen() {
             .safeDrawingPadding()
             .padding(16.dp)
     ) {
-
         Text(
             text = "دستیار هوشمند فارسی",
             fontSize = 23.sp
@@ -77,7 +79,6 @@ fun PersianAssistantScreen() {
                         else
                             Arrangement.Start
                 ) {
-
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = if (message.isUser)
@@ -85,7 +86,6 @@ fun PersianAssistantScreen() {
                         else
                             MaterialTheme.colorScheme.surfaceVariant
                     ) {
-
                         Text(
                             text = message.text,
                             modifier = Modifier.padding(12.dp),
@@ -104,7 +104,6 @@ fun PersianAssistantScreen() {
         Row(
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -131,11 +130,11 @@ fun PersianAssistantScreen() {
                             ChatMessage(command, true)
                         )
 
+                        val response =
+                            engine.execute(command)
+
                         messages.add(
-                            ChatMessage(
-                                "فرمان دریافت شد: $command",
-                                false
-                            )
+                            ChatMessage(response, false)
                         )
 
                         input = ""
