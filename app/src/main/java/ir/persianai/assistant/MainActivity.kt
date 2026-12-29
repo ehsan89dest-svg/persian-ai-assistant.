@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -197,6 +198,7 @@ private fun PersianAssistantScreen(
     }
 
     var input by remember { mutableStateOf("") }
+    var showControls by remember { mutableStateOf(false) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
@@ -331,37 +333,28 @@ private fun PersianAssistantScreen(
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("دستیار هوشمند فارسی ۵٫۶", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = serverStatus,
-                    fontSize = 11.sp,
-                    color = if (serverStatus.contains("برقرار") || serverStatus.contains("آماده")) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bale AI", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
             AssistantOrb(isThinking = busy)
         }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("پاسخ صوتی", fontSize = 13.sp)
-            Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { checkServer() }, enabled = !checkingServer) {
-                Text(if (checkingServer) "بررسی…" else "بررسی اتصال")
+        Text(if (busy) "در حال فکر کردن…" else "چطور می‌تونم کمکت کنم؟",
+            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (showControls) {
+            Text(serverStatus, fontSize = 11.sp)
+            Text(speechStatus, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("پاسخ صوتی", fontSize = 13.sp)
+                Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
+                TextButton(onClick = { checkServer() }, enabled = !checkingServer) { Text("اتصال") }
+                TextButton(onClick = { serverAddressInput = baleAi.address(); showServerDialog = true }) { Text("سرور") }
+                TextButton(onClick = stopSpeaking) { Text("توقف") }
             }
-            TextButton(onClick = { serverAddressInput = baleAi.address(); showServerDialog = true }) { Text("سرور") }
-            TextButton(onClick = stopSpeaking) { Text("توقف صدا") }
         }
-
-        Text(
-            text = speechStatus,
-            fontSize = 11.sp,
-            color = if (speechReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -495,28 +488,21 @@ private fun AssistantOrb(isThinking: Boolean) {
         ),
         label = "assistant-orbit-rotation"
     )
-    Box(
-        modifier = Modifier.size(82.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(76.dp).rotate(rotation)) {
-            drawCircle(
-                color = Color(0xFFB7BEC5),
-                style = Stroke(width = 2.dp.toPx())
-            )
-            drawCircle(
-                color = Color(0xFF717C86),
-                radius = size.minDimension * 0.39f,
-                center = Offset(size.width * 0.5f, size.height * 0.24f),
-                style = Stroke(width = 1.5.dp.toPx())
-            )
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f, targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(if (isThinking) 650 else 2400), RepeatMode.Reverse),
+        label = "orb-pulse"
+    )
+    Box(modifier = Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(180.dp).rotate(rotation)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(Color(0xFFB8B8B8), radius = size.minDimension * 0.48f, center = center, style = Stroke(width = 1.dp.toPx()))
+            drawCircle(Color(0xFF555555), radius = size.minDimension * 0.44f, center = Offset(size.width * .62f, size.height * .35f), style = Stroke(width = 2.dp.toPx()))
         }
-        Box(
-            modifier = Modifier.size(48.dp).background(Color(0xFF262C32), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
+        Box(modifier = Modifier.size((128f * pulse).dp).background(
+            Brush.radialGradient(listOf(Color.White, Color(0xFFD8D8D8), Color(0xFF858585), Color(0xFF161616))),
+            CircleShape
+        ))
     }
 }
 
