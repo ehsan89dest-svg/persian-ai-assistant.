@@ -62,7 +62,7 @@ jobs:
       - name: آماده‌سازی موتور بومی llama.cpp
         run: |
           set -euo pipefail
-          git -C libs/llama.kt submodule update --init third_party/llama.cpp
+          git -C libs/llama.kt submodule update --init third_party/llama.cpp third_party/OpenCL-Headers third_party/OpenCL-ICD-Loader
           python3 - <<'PY'
           from pathlib import Path
           p = Path("libs/llama.kt/llama-kt/build.gradle.kts")
