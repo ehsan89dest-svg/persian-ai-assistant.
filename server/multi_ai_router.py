@@ -2,49 +2,25 @@ import os
 import time
 import requests
 
-PROVIDERS = {
-    "groq": ("https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
-}
-MODELS = {
-    "fast": ("groq", "GROQ_FAST_MODEL"),
-    "quality": ("groq", "GROQ_QUALITY_MODEL"),
-    "qwen": ("groq", "GROQ_QWEN_MODEL"),
-    "glm": ("openrouter", "OPENROUTER_GLM_MODEL"),
-    "gemma": ("openrouter", "OPENROUTER_GEMMA_MODEL"),
-    "free": ("openrouter", "OPENROUTER_FREE_MODEL"),
-}
-DEFAULTS = {
-    "fast":"openai/gpt-oss-20b", "quality":"openai/gpt-oss-120b",
-    "qwen":"qwen/qwen3.8-27b", "free":"openrouter/free",
-}
-
+URL = "https://openrouter.ai/api/v1/chat/completions"
 def available():
-    return [name for name, (provider, env) in MODELS.items()
-            if os.getenv(env, DEFAULTS.get(name, "")).strip()
-            and os.getenv(PROVIDERS[provider][1], "").strip()]
+    return ["openrouter/free"] if os.getenv("OPENROUTER_API_KEY", "").strip() else []
 
 def reply(messages, mode="fast"):
-    order = list(dict.fromkeys([mode, "fast", "quality", "qwen", "glm", "gemma", "free"]))
-    for name in order:
-        if name not in available():
-            continue
-        provider, env = MODELS[name]
-        model = os.getenv(env, DEFAULTS.get(name, "")).strip()
-        url, key = PROVIDERS[provider]
-        started = time.monotonic()
-        try:
-            response = requests.post(url, headers={
-                "Authorization": "Bearer " + os.environ[key],
-                "Content-Type": "application/json",
-            }, json={"model": model, "messages": messages, "max_tokens": 512},
-                timeout=(8, 25), allow_redirects=False)
-            response.raise_for_status()
-            answer = response.json()["choices"][0]["message"]["content"]
-            if not isinstance(answer, str) or not answer.strip():
-                raise ValueError("Empty response")
-            return {"reply": answer, "model": name,
-                    "elapsed_seconds": round(time.monotonic() - started, 3)}
-        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
-            continue
-    raise RuntimeError("No configured model succeeded")
+    key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("OPENROUTER_API_KEY missing")
+    started = time.monotonic()
+    try:
+        response = requests.post(URL, headers={"Authorization": "Bearer " + key},
+            json={"model": "openrouter/free", "messages": messages, "max_tokens": 1024},
+            timeout=(8, 55), allow_redirects=False)
+        response.raise_for_status()
+        data = response.json()
+        answer = data["choices"][0]["message"]["content"]
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("Empty response")
+        return {"reply": answer, "model": data.get("model", "openrouter/free"),
+                "elapsed_seconds": round(time.monotonic()-started, 3)}
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError("Free AI unavailable") from exc
