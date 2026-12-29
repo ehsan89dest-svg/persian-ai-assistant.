@@ -1,4 +1,3 @@
-"""Server-side free-tier routing. Never embed credentials in the client."""
 import os
 import time
 import requests
@@ -7,15 +6,18 @@ PROVIDERS = {
     "groq": ("https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY"),
     "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
 }
-# Model IDs can change upstream. Configure only IDs currently available to your account.
 MODELS = {
     "fast": ("groq", "GROQ_FAST_MODEL"),
     "quality": ("groq", "GROQ_QUALITY_MODEL"),
     "qwen": ("groq", "GROQ_QWEN_MODEL"),
     "glm": ("openrouter", "OPENROUTER_GLM_MODEL"),
     "gemma": ("openrouter", "OPENROUTER_GEMMA_MODEL"),
+    "free": ("openrouter", "OPENROUTER_FREE_MODEL"),
 }
-DEFAULTS = {"fast":"openai/gpt-oss-20b", "quality":"openai/gpt-oss-120b"}
+DEFAULTS = {
+    "fast":"openai/gpt-oss-20b", "quality":"openai/gpt-oss-120b",
+    "qwen":"qwen/qwen3.8-27b", "free":"openrouter/free",
+}
 
 def available():
     return [name for name, (provider, env) in MODELS.items()
@@ -23,7 +25,7 @@ def available():
             and os.getenv(PROVIDERS[provider][1], "").strip()]
 
 def reply(messages, mode="fast"):
-    order = list(dict.fromkeys([mode, "fast", "quality", "qwen", "glm", "gemma"]))
+    order = list(dict.fromkeys([mode, "fast", "quality", "qwen", "glm", "gemma", "free"]))
     for name in order:
         if name not in available():
             continue
