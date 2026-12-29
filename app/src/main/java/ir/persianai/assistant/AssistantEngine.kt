@@ -2,288 +2,440 @@ package ir.persianai.assistant
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlarmManager
-import android.app.NotificationManager
+import android.app.SearchManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.Settings
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
 
-class AssistantEngine(
-    private val context: Context
-) {
+class AssistantEngine(private val context: Context) {
 
-    private val audioManager =
-        context.getSystemService(AudioManager::class.java)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val cameraManager = context.getSystemService(CameraManager::class.java)
 
-    private val cameraManager =
-        context.getSystemService(CameraManager::class.java)
+    private data class PhoneContact(val name: String, val number: String)
 
-    private fun normalize(text: String): String {
-        return text.trim()
+    private fun normalize(value: String): String {
+        return value.trim()
             .replace("ي", "ی")
             .replace("ك", "ک")
             .replace("‌", " ")
+            .replace("٠", "0").replace("١", "1").replace("٢", "2")
+            .replace("٣", "3").replace("٤", "4").replace("٥", "5")
+            .replace("٦", "6").replace("٧", "7").replace("٨", "8")
+            .replace("٩", "9").replace("۰", "0").replace("۱", "1")
+            .replace("۲", "2").replace("۳", "3").replace("۴", "4")
+            .replace("۵", "5").replace("۶", "6").replace("۷", "7")
+            .replace("۸", "8").replace("۹", "9")
             .replace(Regex("\\s+"), " ")
     }
 
-    private fun flash(enabled: Boolean): String {
-
-        if (context.checkSelfPermission(
-                Manifest.permission.CAMERA
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            (context as? Activity)?.requestPermissions(
-                arrayOf(Manifest.permission.CAMERA),
-                101
-            )
-            return "لطفاً اجازه دوربین را بده و دوباره فرمان را بگو."
+    private fun requestPermission(permission: String, requestCode: Int, purpose: String): String {
+        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            return ""
         }
+        (context as? Activity)?.requestPermissions(arrayOf(permission), requestCode)
+        return "برای " + purpose + " اجازه لازم است. پنجره مجوز را تأیید کن و فرمان را دوباره بگو."
+    }
 
-        val id = cameraManager.cameraIdList.firstOrNull {
-            val info = cameraManager.getCameraCharacteristics(it)
+    private fun flash(enabled: Boolean): String {
+        val permissionMessage = requestPermission(
+            Manifest.permission.CAMERA, 101, "کنترل چراغ‌قوه"
+        )
+        if (permissionMessage.isNotEmpty()) return permissionMessage
 
-            info.get(
-                CameraCharacteristics.FLASH_INFO_AVAILABLE
-            ) == true &&
-                info.get(
-                    CameraCharacteristics.LENS_FACING
-                ) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: return "چراغ‌قوه پیدا نشد."
+        val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+            val info = cameraManager.getCameraCharacteristics(id)
+            info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                info.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+        } ?: return "چراغ‌قوه در این دستگاه پیدا نشد."
 
-        cameraManager.setTorchMode(id, enabled)
-
-        return if (enabled)
-            "چراغ‌قوه روشن شد."
-        else
-            "چراغ‌قوه خاموش شد."
+        cameraManager.setTorchMode(cameraId, enabled)
+        return if (enabled) "چراغ‌قوه روشن شد." else "چراغ‌قوه خاموش شد."
     }
 
     private fun changeVolume(direction: Int): String {
-
         audioManager.adjustStreamVolume(
-            AudioManager.STREAM_MUSIC,
-            direction,
-            AudioManager.FLAG_SHOW_UI
+            AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI
         )
-
-        return if (
-            direction == AudioManager.ADJUST_RAISE
-        ) {
+        return if (direction == AudioManager.ADJUST_RAISE) {
             "صدای رسانه بیشتر شد."
         } else {
             "صدای رسانه کمتر شد."
         }
     }
 
-    private fun openApp(command: String): String {
-
-        val aliases = mapOf(
-            "بله" to "بله",
-            "گوشی بله" to "بله",
-            "تلگرام" to "Telegram",
-            "واتساپ" to "WhatsApp",
-            "اینستاگرام" to "Instagram",
-            "کروم" to "Chrome",
-            "یوتیوب" to "YouTube",
-            "دوربین" to "Camera",
-            "ماشین حساب" to "Calculator",
-            "نقشه" to "Maps"
+    private fun readContacts(): List<PhoneContact> {
+        val result = mutableListOf<PhoneContact>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
         )
+        var cursor: Cursor? = null
+        try {
+            cursor = context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection, null, null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            )
+            cursor?.use {
+                val nameIndex = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (it.moveToNext()) {
+                    val name = if (nameIndex >= 0) it.getString(nameIndex).orEmpty() else ""
+                    val number = if (numberIndex >= 0) it.getString(numberIndex).orEmpty() else ""
+                    if (name.isNotBlank() && number.isNotBlank()) {
+                        result.add(PhoneContact(name, number))
+                    }
+                }
+            }
+        } finally {
+            cursor?.close()
+        }
+        return result.distinctBy { normalize(it.name) + "|" + it.number }
+    }
 
-        val target = aliases.entries.firstOrNull {
-            it.key in command
-        }?.value ?: command
-            .replace("باز کن", "")
-            .replace("را", "")
+    private fun findContact(recipient: String): List<PhoneContact> {
+        val wanted = normalize(recipient).replace(" ", "")
+        if (wanted.isBlank()) return emptyList()
+        return readContacts().filter { contact ->
+            val name = normalize(contact.name).replace(" ", "")
+            name.contains(wanted) || wanted.contains(name) ||
+                normalize(recipient).split(" ").filter { it.isNotBlank() }.all {
+                    normalize(contact.name).contains(it)
+                }
+        }.distinctBy { it.number }.take(6)
+    }
+
+    private fun resolveSingleContact(recipient: String): Pair<PhoneContact?, String?> {
+        val permissionMessage = requestPermission(
+            Manifest.permission.READ_CONTACTS, 102, "خواندن نام و شماره مخاطب"
+        )
+        if (permissionMessage.isNotEmpty()) return null to permissionMessage
+
+        val matches = findContact(recipient)
+        if (matches.isEmpty()) {
+            return null to ("مخاطبی با نام «" + recipient + "» در دفترچه تلفن پیدا نشد.")
+        }
+        if (matches.size > 1) {
+            val names = matches.take(5).joinToString("، ") { it.name }
+            return null to ("چند مخاطب مشابه پیدا شد: " + names + ". نام کامل مخاطب را بگو.")
+        }
+        return matches.first() to null
+    }
+
+    private fun makeCall(command: String): String {
+        val markers = listOf("زنگ بزن", "تماس بگیر", "تماس بده", "باهاش تماس بگیر")
+        var recipient = command
+        for (marker in markers) {
+            val index = recipient.indexOf(marker)
+            if (index >= 0) {
+                recipient = recipient.substring(0, index)
+                break
+            }
+        }
+        recipient = recipient
+            .replace("لطفاً", "")
+            .replace("لطفا", "")
+            .replace("به ", "")
+            .replace("با ", "")
+            .replace("برای ", "")
+            .replace("تماس با ", "")
             .trim()
 
-        val pm = context.packageManager
+        if (recipient.isBlank()) return "نام مخاطب را هم بگو؛ مثلاً: به علی زنگ بزن."
+        val (contact, error) = resolveSingleContact(recipient)
+        if (error != null) return error
+        val selected = contact ?: return "مخاطب پیدا نشد."
 
-        val query = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
+        val dialIntent = Intent(
+            Intent.ACTION_DIAL, Uri.fromParts("tel", selected.number, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(dialIntent)
+        return "شماره " + selected.name + " در شماره‌گیر باز شد. برای برقراری تماس، دکمه تماس را خودت بزن."
+    }
 
-        val knownPackages = mapOf("بله" to listOf("ir.nasim", "ir.bale", "ir.bale.app"), "واتساپ" to listOf("com.whatsapp"), "تلگرام" to listOf("org.telegram.messenger"), "اینستاگرام" to listOf("com.instagram.android"))
-        val direct = knownPackages.entries.firstOrNull { it.key in command }?.value?.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
-        if (direct != null) {
-            context.startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return "برنامه $target باز شد."
-        }
-        val apps = pm.queryIntentActivities(query, 0)
-
-        val app = apps.firstOrNull {
-            it.loadLabel(pm)
-                .toString()
-                .equals(target, ignoreCase = true)
-        } ?: return "برنامه $target پیدا نشد."
-
-        val launchIntent =
-            pm.getLaunchIntentForPackage(
-                app.activityInfo.packageName
-            ) ?: return "این برنامه قابل اجرا نیست."
-
-        context.startActivity(
-            launchIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-            )
+    private fun sendMessage(command: String): String {
+        val pattern = Regex(
+            "(?:به|برای)\\s+(.+?)\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)(?:\\s+(.+))?"
         )
+        val match = pattern.find(command)
+            ?: return "برای ارسال پیام بگو: «به علی پیام بده متن پیام»."
+        val recipient = match.groupValues[1].trim()
+        val body = match.groupValues.getOrNull(2)?.trim().orEmpty()
+        if (body.isBlank()) return "متن پیام را هم بگو؛ مثلاً: به علی پیام بده سلام، خوبی؟"
 
-        return "برنامه ${app.loadLabel(pm)} باز شد."
+        val (contact, error) = resolveSingleContact(recipient)
+        if (error != null) return error
+        val selected = contact ?: return "مخاطب پیدا نشد."
+
+        val messageIntent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.fromParts("smsto", selected.number, null)
+            putExtra("sms_body", body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(messageIntent)
+        return "پیام برای " + selected.name + " آماده شد. متن را بررسی کن و برای ارسال، دکمه ارسال را در برنامه پیامک بزن."
+    }
+
+    private fun openApp(command: String): String {
+        val aliases = linkedMapOf(
+            "ماشین حساب" to "Calculator",
+            "اینستاگرام" to "Instagram",
+            "واتساپ" to "WhatsApp",
+            "تلگرام" to "Telegram",
+            "یوتیوب" to "YouTube",
+            "کروم" to "Chrome",
+            "دوربین" to "Camera",
+            "نقشه" to "Maps",
+            "بله" to "بله"
+        )
+        val targetEntry = aliases.entries.firstOrNull { command.contains(it.key) }
+        val target = targetEntry?.value ?: command
+            .replace("باز کن", "")
+            .replace("بازش کن", "")
+            .replace("را", "")
+            .replace("برنامه", "")
+            .trim()
+
+        val knownPackages = mapOf(
+            "بله" to listOf("ir.nasim", "ir.bale", "ir.bale.app"),
+            "واتساپ" to listOf("com.whatsapp"),
+            "تلگرام" to listOf("org.telegram.messenger"),
+            "اینستاگرام" to listOf("com.instagram.android"),
+            "کروم" to listOf("com.android.chrome"),
+            "یوتیوب" to listOf("com.google.android.youtube")
+        )
+        val packageKey = knownPackages.keys.firstOrNull { command.contains(it) }
+        if (packageKey != null) {
+            val direct = knownPackages[packageKey]?.firstNotNullOfOrNull {
+                context.packageManager.getLaunchIntentForPackage(it)
+            }
+            if (direct != null) {
+                context.startActivity(direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "برنامه " + target + " باز شد."
+            }
+        }
+
+        val launcherQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = context.packageManager.queryIntentActivities(launcherQuery, 0)
+        val app = apps.firstOrNull {
+            it.loadLabel(context.packageManager).toString().equals(target, ignoreCase = true)
+        } ?: return "برنامه «" + target + "» پیدا نشد یا روی گوشی نصب نیست."
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)
+            ?: return "این برنامه قابل اجرا نیست."
+        context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "برنامه " + app.loadLabel(context.packageManager).toString() + " باز شد."
     }
 
     private fun alarm(command: String): String {
-
-        val normalized = command
-            .replace("۰", "0")
-            .replace("۱", "1")
-            .replace("۲", "2")
-            .replace("۳", "3")
-            .replace("۴", "4")
-            .replace("۵", "5")
-            .replace("۶", "6")
-            .replace("۷", "7")
-            .replace("۸", "8")
-            .replace("۹", "9")
-
-        val match = Regex(
-            """(\d{1,2})[:：](\d{1,2})"""
-        ).find(normalized)
-
-        val intent = Intent(
-            AlarmClock.ACTION_SET_ALARM
-        ).apply {
-            if (match != null) {
-                val hour =
-                    match.groupValues[1].toInt()
-
-                val minute =
-                    match.groupValues[2].toInt()
-
-                if (hour !in 0..23 ||
-                    minute !in 0..59
-                ) {
-                    return "زمان واردشده معتبر نیست."
-                }
-
-                putExtra(
-                    AlarmClock.EXTRA_HOUR,
-                    hour
-                )
-
-                putExtra(
-                    AlarmClock.EXTRA_MINUTES,
-                    minute
-                )
-            }
-
-            putExtra(
-                AlarmClock.EXTRA_MESSAGE,
-                "دستیار هوشمند فارسی"
-            )
-
-            putExtra(
-                AlarmClock.EXTRA_SKIP_UI,
-                false
-            )
+        val time = Regex("(?:ساعت\\s*)?(\\d{1,2})(?:[:：](\\d{1,2}))?\\s*(صبح|بعدازظهر|عصر)?")
+            .find(command)
+        if (time == null) return "زمان زنگ را بگو؛ مثلاً: ساعت ۷:۳۰ صبح بیدارم کن."
+        var hour = time.groupValues[1].toIntOrNull() ?: return "ساعت معتبر نیست."
+        val minute = time.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        val period = time.groupValues.getOrNull(3).orEmpty()
+        if (period == "بعدازظهر" || period == "عصر") {
+            if (hour in 1..11) hour += 12
         }
+        if (hour !in 0..23 || minute !in 0..59) return "زمان واردشده معتبر نیست."
 
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour)
+            putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            putExtra(AlarmClock.EXTRA_MESSAGE, "دستیار هوشمند فارسی")
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        }
         context.startActivity(intent)
-
-        return "صفحه تنظیم زنگ هشدار باز شد."
+        return "صفحه تنظیم زنگ برای ساعت " + hour + ":" + minute.toString().padStart(2, '0') + " باز شد؛ تنظیم را تأیید کن."
     }
 
-    private fun openSettings(
-        action: String,
-        message: String
-    ): String {
+    private fun timer(command: String): String {
+        val match = Regex("(\\d+)\\s*(ثانیه|دقیقه|ساعت)").find(command)
+            ?: return "مدت تایمر را بگو؛ مثلاً: تایمر ۵ دقیقه."
+        val amount = match.groupValues[1].toIntOrNull() ?: return "مدت تایمر معتبر نیست."
+        val seconds = when (match.groupValues[2]) {
+            "ساعت" -> amount * 3600
+            "دقیقه" -> amount * 60
+            else -> amount
+        }
+        if (seconds !in 1..86400) return "مدت تایمر باید بین یک ثانیه تا ۲۴ ساعت باشد."
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            putExtra(AlarmClock.EXTRA_MESSAGE, "تایمر دستیار فارسی")
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        }
+        context.startActivity(intent)
+        return "صفحه تایمر باز شد؛ شروع آن را تأیید کن."
+    }
 
-        context.startActivity(Intent(action))
+    private fun addCalendarEvent(command: String): String {
+        val timeMatch = Regex("(\\d{1,2})[:：](\\d{2})").find(command)
+            ?: return "زمان رویداد را هم به شکل ساعت و دقیقه بگو؛ مثلاً ۱۴:۳۰."
+        val hour = timeMatch.groupValues[1].toIntOrNull() ?: return "زمان معتبر نیست."
+        val minute = timeMatch.groupValues[2].toIntOrNull() ?: return "زمان معتبر نیست."
+        if (hour !in 0..23 || minute !in 0..59) return "زمان واردشده معتبر نیست."
 
+        val dayOffset = when {
+            command.contains("پس فردا") -> 2L
+            command.contains("فردا") -> 1L
+            else -> 0L
+        }
+        val date = LocalDate.now().plusDays(dayOffset)
+        val start = date.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (start < System.currentTimeMillis()) return "این زمان گذشته است؛ تاریخ یا ساعت آینده را بگو."
+        val title = command
+            .replace("در تقویم", "")
+            .replace("تقویم", "")
+            .replace("یادداشت کن", "")
+            .replace("ثبت کن", "")
+            .replace("اضافه کن", "")
+            .replace("فردا", "")
+            .replace("پس فردا", "")
+            .replace("امروز", "")
+            .replace(timeMatch.value, "")
+            .trim()
+            .ifBlank { "یادآوری جدید" }
+
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, title)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 60 * 60 * 1000)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return "فرم رویداد «" + title + "» در تقویم باز شد. پیش از ذخیره، جزئیات را بررسی کن."
+    }
+
+    private fun lockScreen(): String {
+        val manager = context.getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(context, PersianDeviceAdminReceiver::class.java)
+        if (manager.isAdminActive(admin)) {
+            manager.lockNow()
+            return "صفحه قفل شد."
+        }
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "این مجوز فقط برای اجرای فرمان «قفل صفحه» استفاده می‌شود."
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return "صفحه فعال‌سازی مجوز قفل دستگاه باز شد. فقط در صورت تمایل آن را فعال کن و سپس فرمان قفل صفحه را دوباره بگو."
+    }
+
+    private fun openSettings(action: String, message: String): String {
+        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return message
     }
 
-    fun execute(command: String): String {
-
-        val text = normalize(command)
-
-        if (text.isEmpty()) {
-            return "لطفاً فرمانت را وارد کن."
+    private fun searchWeb(command: String): String {
+        val query = command
+            .replace("در اینترنت جستجو کن", "")
+            .replace("اینترنت را جستجو کن", "")
+            .replace("جستجو کن", "")
+            .replace("جست‌وجو کن", "")
+            .replace("درباره", "")
+            .trim()
+        if (query.isBlank()) return "موضوع جست‌وجو را هم بگو."
+        val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            putExtra(SearchManager.QUERY, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.startActivity(intent)
+        return "جست‌وجوی «" + query + "» باز شد."
+    }
+
+    fun execute(command: String): String {
+        val text = normalize(command)
+        if (text.isBlank()) return "لطفاً فرمانت را وارد کن."
 
         return try {
-
             when {
+                Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) ->
+                    sendMessage(text)
 
-                ("چراغ" in text || "فلش" in text) &&
-                    "روشن" in text ->
+                listOf("زنگ بزن", "تماس بگیر", "تماس بده").any { text.contains(it) } ->
+                    makeCall(text)
+
+                (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && text.contains("روشن") ->
                     flash(true)
 
-                "چراغ" in text &&
-                    "خاموش" in text ->
+                (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && text.contains("خاموش") ->
                     flash(false)
 
-                "صدا" in text &&
-                    ("زیاد" in text || "افزایش" in text ||
-                     "بلند" in text) ->
-                    changeVolume(
-                        AudioManager.ADJUST_RAISE
-                    )
+                text.contains("صدا") && listOf("زیاد", "افزایش", "بلند").any { text.contains(it) } ->
+                    changeVolume(AudioManager.ADJUST_RAISE)
 
-                "صدا" in text &&
-                    ("کم" in text || "کاهش" in text ||
-                     "پایین" in text) ->
-                    changeVolume(
-                        AudioManager.ADJUST_LOWER
-                    )
+                text.contains("صدا") && listOf("کم", "کاهش", "پایین").any { text.contains(it) } ->
+                    changeVolume(AudioManager.ADJUST_LOWER)
 
-                "زنگ" in text ||
-                    "هشدار" in text ||
-                    "آلارم" in text ->
+                text.contains("تایمر") ->
+                    timer(text)
+
+                listOf("زنگ", "هشدار", "آلارم", "بیدارم کن").any { text.contains(it) } ->
                     alarm(text)
 
-                "مزاحم نشو" in text ||
-                    "حالت مطالعه" in text ||
-                    "حالت خواب" in text ->
+                text.contains("تقویم") && listOf("ثبت", "اضافه", "یادداشت").any { text.contains(it) } ->
+                    addCalendarEvent(text)
+
+                listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } ->
+                    lockScreen()
+
+                text.contains("مزاحم نشو") || text.contains("حالت مطالعه") || text.contains("حالت خواب") ->
                     openSettings(
-                        Settings
-                            .ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
-                        "صفحه مجوز مزاحم نشوید باز شد."
+                        Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                        "صفحه مجوز حالت مزاحم نشوید باز شد؛ تنظیم را خودت فعال کن."
                     )
 
-                "تنظیمات" in text ->
-                    openSettings(
-                        Settings.ACTION_SETTINGS,
-                        "تنظیمات باز شد."
-                    )
+                text.contains("تنظیمات") ->
+                    openSettings(Settings.ACTION_SETTINGS, "تنظیمات گوشی باز شد.")
 
-                "باز کن" in text || "بازش کن" in text ||
-                    "وارد" in text || "اجرا کن" in text || "برو تو" in text ||
-                    ("برنامه" in text && listOf("بله", "تلگرام", "واتساپ", "اینستاگرام", "کروم", "یوتیوب").any { it in text }) ->
+                text.contains("جستجو کن") || text.contains("جست‌وجو کن") || text.contains("اینترنت را جستجو") ->
+                    searchWeb(text)
+
+                text.contains("باز کن") || text.contains("بازش کن") || text.contains("اجرا کن") ||
+                    text.contains("برو تو") || text.contains("برنامه") ->
                     openApp(text)
 
-                ("خاموش کن" in text || "ریستارت" in text || "راه اندازی مجدد" in text) && ("گوشی" in text || "تلفن" in text) ->
-                    "خاموش یا راه اندازی مجدد گوشی نیاز به تأیید و دسترسی ویژه دستگاه دارد؛ از منوی پاور گوشی استفاده کن."
+                text.contains("ساعت چنده") || text.contains("ساعت چند است") ->
+                    "زمان فعلی: " + java.text.DateFormat.getTimeInstance(
+                        java.text.DateFormat.SHORT, Locale.forLanguageTag("fa-IR")
+                    ).format(Date())
 
-                "سلام" in text ->
-                    "سلام! آماده دریافت فرمان هستم."
+                text == "سلام" || text.startsWith("سلام ") ->
+                    "سلام! آماده‌ام فرمان‌های گوشی را اجرا کنم یا به پرسش‌هایت پاسخ بدهم."
 
-                "چه کارهایی" in text ->
-                    "می‌توانم چراغ‌قوه، صدای رسانه، باز کردن برنامه‌ها و تنظیم زنگ هشدار را مدیریت کنم."
+                text.contains("چه کار") || text.contains("راهنما") || text.contains("کمک") ->
+                    "می‌توانم تماس را در شماره‌گیر آماده کنم، پیام را در برنامه پیامک باز کنم، چراغ‌قوه و صدای رسانه را کنترل کنم، برنامه‌ها را باز کنم، زنگ و تایمر تنظیم کنم، رویداد تقویم بسازم، وب را جستجو کنم و با مجوز تو صفحه را قفل کنم."
+
+                text.contains("خاموش کن") || text.contains("ریستارت") || text.contains("راه اندازی مجدد") ->
+                    "اندروید به برنامه عادی اجازه خاموش‌کردن یا راه‌اندازی مجدد مستقیم گوشی را نمی‌دهد. از منوی پاور دستگاه استفاده کن."
 
                 else ->
-                    "این فرمان هنوز پشتیبانی نمی‌شود."
+                    "این درخواست هنوز به سرویس گفت‌وگوی هوش مصنوعی متصل نیست. فرمان‌های گوشی را می‌توانم اجرا کنم؛ برای پاسخ آزاد به سؤال‌ها باید سرویس هوش مصنوعی امن به برنامه متصل شود."
             }
-
         } catch (_: SecurityException) {
-            "مجوز لازم برای اجرای فرمان داده نشده است."
-
+            "مجوز لازم داده نشده است. از تنظیمات مجوزهای برنامه آن را بررسی کن و دوباره فرمان بده."
         } catch (_: Exception) {
-            "اجرای فرمان ممکن نشد یا دستگاه از آن پشتیبانی نمی‌کند."
+            "اجرای این فرمان ممکن نشد یا برنامه مرتبط روی گوشی نصب نیست."
         }
     }
 }
