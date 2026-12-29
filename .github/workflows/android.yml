@@ -99,9 +99,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: راه‌اندازی Android SDK و ابزار خط فرمان
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
       - name: نصب ابزارهای Android NDK و CMake
         run: |
-          yes | sdkmanager --install "ndk;27.2.12479018" "cmake;3.31.6"
+          set -euo pipefail
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.31.6"
+          test -d "$ANDROID_HOME/ndk/27.2.12479018"
+          test -d "$ANDROID_HOME/cmake/3.31.6"
       - name: تنظیم Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
