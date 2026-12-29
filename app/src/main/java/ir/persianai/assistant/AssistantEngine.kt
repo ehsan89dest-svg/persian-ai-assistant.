@@ -203,12 +203,19 @@ class AssistantEngine(private val context: Context) {
             "کروم" to "Chrome",
             "دوربین" to "Camera",
             "نقشه" to "Maps",
-            "بله" to "بله"
+            "بله" to "بله",
+            "گوگل پلی" to "Google Play",
+            "گوگل" to "Chrome"
         )
         val targetEntry = aliases.entries.firstOrNull { command.contains(it.key) }
         val target = targetEntry?.value ?: command
             .replace("باز کن", "")
             .replace("بازش کن", "")
+            .replace("برو توی", "")
+            .replace("برو تو", "")
+            .replace("برو به", "")
+            .replace("وارد شو", "")
+            .replace("اجرا کن", "")
             .replace("را", "")
             .replace("برنامه", "")
             .trim()
@@ -219,7 +226,9 @@ class AssistantEngine(private val context: Context) {
             "تلگرام" to listOf("org.telegram.messenger"),
             "اینستاگرام" to listOf("com.instagram.android"),
             "کروم" to listOf("com.android.chrome"),
-            "یوتیوب" to listOf("com.google.android.youtube")
+            "یوتیوب" to listOf("com.google.android.youtube"),
+            "گوگل پلی" to listOf("com.android.vending"),
+            "گوگل" to listOf("com.google.android.googlequicksearchbox", "com.android.chrome")
         )
         val packageKey = knownPackages.keys.firstOrNull { command.contains(it) }
         if (packageKey != null) {
@@ -419,9 +428,11 @@ class AssistantEngine(private val context: Context) {
     }
 
     private fun searchPlayStore(command: String): String {
-        val query = command.replace("در گوگل پلی", "").replace("توی گوگل پلی", "").replace("گوگل پلی", "")
+        val query = command.replace("برو توی", "").replace("برو به", "")
+            .replace("در گوگل پلی", "").replace("توی گوگل پلی", "").replace("گوگل پلی", "")
             .replace("برنامه", "").replace("اپلیکیشن", "").replace("پیدا کن", "").replace("جستجو کن", "")
-            .replace("سرچ کن", "").replace("دانلود کن", "").replace("رو", "").replace("را", "").trim()
+            .replace("سرچ کن", "").replace("دانلود کن", "")
+            .replace(Regex("\\s+(رو|را)$"), "").trim()
         if (query.isBlank()) return "نام برنامه‌ای را که می‌خواهی در گوگل پلی پیدا کنم بگو."
         val marketUrl = "market://search?q=" + Uri.encode(query) + "&c=apps"
         return try {
