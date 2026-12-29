@@ -32,9 +32,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -63,6 +65,7 @@ data class ChatMessage(val text: String, val isUser: Boolean)
 class MainActivity : ComponentActivity() {
     private val speechReadyState = mutableStateOf(false)
     private val speechStatusState = mutableStateOf("موتور گفتار فارسی داخلی در حال آماده‌سازی…")
+    private val speechActiveState = mutableStateOf(false)
     private lateinit var speechEngine: TinyAvaEngine
     private val audioPlayer = SimpleAudioPlayer()
     private val cancelSpeech = AtomicBoolean(false)
@@ -159,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     prepareOfflineAi = { prepareOfflineAi() },
                     speechReady = speechReadyState.value,
                     speechStatus = speechStatusState.value,
+                    speaking = speechActiveState.value,
                     speak = { message -> speakPersian(message) },
                     stopSpeaking = { stopPersianSpeech() }
                 )
@@ -173,6 +177,7 @@ class MainActivity : ComponentActivity() {
         }
         stopPersianSpeech()
         cancelSpeech.set(false)
+        speechActiveState.value = true
         speechJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val sentences = PersianTextNormalizer.splitSentences(text).ifEmpty { listOf(text) }
@@ -193,12 +198,15 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(this@MainActivity, "تولید یا پخش صدای فارسی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                withContext(Dispatchers.Main) { speechActiveState.value = false }
             }
         }
     }
 
     private fun stopPersianSpeech() {
         cancelSpeech.set(true)
+        speechActiveState.value = false
         speechJob?.cancel()
         speechJob = null
         audioPlayer.stop()
@@ -221,6 +229,7 @@ private fun PersianAssistantScreen(
     prepareOfflineAi: () -> Unit,
     speechReady: Boolean,
     speechStatus: String,
+    speaking: Boolean,
     speak: (String) -> Unit,
     stopSpeaking: () -> Unit
 ) {
@@ -354,9 +363,9 @@ private fun PersianAssistantScreen(
             TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
         }
         Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-            AssistantOrb(isThinking = busy)
+            AssistantOrb(isThinking = busy, isSpeaking = speaking)
         }
-        Text(if (busy) "در حال فکر کردن…" else "چطور می‌تونم کمکت کنم؟",
+        Text(when { busy -> "در حال فکر کردن…"; speaking -> "در حال صحبت…"; else -> "چطور می‌تونم کمکت کنم؟" },
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!aiReady) {
@@ -513,35 +522,124 @@ private fun PersianAssistantScreen(
 }
 
 @Composable
-private fun AssistantOrb(isThinking: Boolean) {
+private fun AssistantOrb(isThinking: Boolean, isSpeaking: Boolean) {
     val transition = rememberInfiniteTransition(label = "assistant-orbit")
     val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = if (isThinking) 2200 else 8500,
+                durationMillis = when {
+                    isThinking -> 1700
+                    isSpeaking -> 3600
+                    else -> 8500
+                },
                 easing = LinearEasing
             ),
             repeatMode = RepeatMode.Restart
         ),
         label = "assistant-orbit-rotation"
     )
+    val counterRotation by transition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (isThinking) 2600 else 11000,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "assistant-counter-orbit"
+    )
     val pulse by transition.animateFloat(
-        initialValue = 0.94f, targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(if (isThinking) 650 else 2400), RepeatMode.Reverse),
+        initialValue = 0.94f,
+        targetValue = if (isThinking || isSpeaking) 1.075f else 1.035f,
+        animationSpec = infiniteRepeatable(
+            tween(
+                durationMillis = when {
+                    isThinking -> 520
+                    isSpeaking -> 900
+                    else -> 2600
+                }
+            ),
+            RepeatMode.Reverse
+        ),
         label = "orb-pulse"
     )
-    Box(modifier = Modifier.size(190.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(180.dp).rotate(rotation)) {
+    Box(modifier = Modifier.size(208.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(198.dp).rotate(rotation)) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(Color(0xFFB8B8B8), radius = size.minDimension * 0.48f, center = center, style = Stroke(width = 1.dp.toPx()))
-            drawCircle(Color(0xFF555555), radius = size.minDimension * 0.44f, center = Offset(size.width * .62f, size.height * .35f), style = Stroke(width = 2.dp.toPx()))
+            val ringRadius = size.minDimension * 0.47f
+            drawCircle(
+                Color(0xFFB8B8B8).copy(alpha = 0.72f),
+                radius = ringRadius,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawArc(
+                color = Color(0xFF343A40).copy(alpha = 0.82f),
+                startAngle = 26f,
+                sweepAngle = 112f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.08f, size.height * 0.08f),
+                size = Size(size.width * 0.84f, size.height * 0.84f),
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color(0xFF7E8993).copy(alpha = 0.9f),
+                startAngle = 205f,
+                sweepAngle = 56f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.15f, size.height * 0.15f),
+                size = Size(size.width * 0.70f, size.height * 0.70f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawCircle(
+                Color(0xFF20252A),
+                radius = 4.dp.toPx(),
+                center = Offset(size.width * 0.5f, size.height * 0.025f)
+            )
         }
-        Box(modifier = Modifier.size((128f * pulse).dp).background(
-            Brush.radialGradient(listOf(Color.White, Color(0xFFD8D8D8), Color(0xFF858585), Color(0xFF161616))),
-            CircleShape
-        ))
+        Canvas(modifier = Modifier.size(166.dp).rotate(counterRotation)) {
+            val bounds = Size(size.width * 0.92f, size.height * 0.92f)
+            drawArc(
+                color = Color(0xFF929BA3).copy(alpha = 0.8f),
+                startAngle = 72f,
+                sweepAngle = 76f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.04f, size.height * 0.04f),
+                size = bounds,
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawCircle(
+                Color(0xFF555D65),
+                radius = 3.dp.toPx(),
+                center = Offset(size.width * 0.91f, size.height * 0.5f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size((126f * pulse).dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            Color.White,
+                            Color(0xFFE7E9EB),
+                            Color(0xFFB7BEC4),
+                            Color(0xFF666F77),
+                            Color(0xFF171B20)
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = (-24).dp, y = (-27).dp)
+                .size(22.dp)
+                .background(Color.White.copy(alpha = 0.58f), CircleShape)
+        )
     }
 }
 
