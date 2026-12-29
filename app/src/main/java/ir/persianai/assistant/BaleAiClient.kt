@@ -101,7 +101,7 @@ class BaleAiClient(context: Context) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 connection.setRequestProperty("Accept", "application/json, text/plain")
-                connection.setRequestProperty("User-Agent", "PersianAI-Android/4.0")
+                connection.setRequestProperty("User-Agent", "PersianAI-Android/5.0")
                 connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
 
                 val code = connection.responseCode
