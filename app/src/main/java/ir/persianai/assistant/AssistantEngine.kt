@@ -2,6 +2,7 @@ package ir.persianai.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -346,6 +347,51 @@ class AssistantEngine(private val context: Context) {
         return message
     }
 
+    private fun setFocusMode(filter: Int, label: String): String {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.isNotificationPolicyAccessGranted) {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return "برای فعال‌کردن $label، صفحهٔ مجوز «مزاحم نشوید» باز شد. پس از تأیید مجوز، فرمان را دوباره بگو."
+        }
+        manager.setInterruptionFilter(filter)
+        return "حالت $label فعال شد. برای بازگرداندن وضعیت عادی، بگو «حالت عادی»."
+    }
+
+    /**
+     * True only for commands that the app can safely perform on-device.
+     * All other natural-language questions are routed to Apertus.
+     */
+    fun handlesLocally(command: String): Boolean {
+        val text = normalize(command)
+        if (text.isBlank()) return true
+        return when {
+            Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) -> true
+            listOf("زنگ بزن", "تماس بگیر", "تماس بده").any { text.contains(it) } -> true
+            (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) &&
+                (text.contains("روشن") || text.contains("خاموش")) -> true
+            text.contains("صدا") && listOf("زیاد", "افزایش", "بلند", "کم", "کاهش", "پایین").any { text.contains(it) } -> true
+            text.contains("تایمر") -> true
+            listOf("زنگ", "هشدار", "آلارم", "بیدارم کن").any { text.contains(it) } -> true
+            text.contains("تقویم") && listOf("ثبت", "اضافه", "یادداشت").any { text.contains(it) } -> true
+            listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } -> true
+            text.contains("حالت مطالعه") || text.contains("حالت خواب") ||
+                text.contains("حالت سایلنت") || text.contains("بی صدا") ||
+                text.contains("مزاحم نشو") || text.contains("حالت عادی") -> true
+            text.contains("تنظیمات") -> true
+            text.contains("جستجو کن") || text.contains("جست‌وجو کن") || text.contains("اینترنت را جستجو") -> true
+            text.contains("باز کن") || text.contains("بازش کن") || text.contains("اجرا کن") ||
+                text.contains("برو تو") || text.contains("برنامه") -> true
+            text.contains("ساعت چنده") || text.contains("ساعت چند است") -> true
+            text == "سلام" || text.startsWith("سلام ") -> true
+            text.contains("چه کار") || text.contains("راهنما") || text.contains("کمک") -> true
+            text.contains("خاموش کن") || text.contains("ریستارت") || text.contains("راه اندازی مجدد") -> true
+            else -> false
+        }
+    }
+
     private fun searchWeb(command: String): String {
         val query = command
             .replace("در اینترنت جستجو کن", "")
@@ -399,11 +445,20 @@ class AssistantEngine(private val context: Context) {
                 listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } ->
                     lockScreen()
 
-                text.contains("مزاحم نشو") || text.contains("حالت مطالعه") || text.contains("حالت خواب") ->
-                    openSettings(
-                        Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
-                        "صفحه مجوز حالت مزاحم نشوید باز شد؛ تنظیم را خودت فعال کن."
-                    )
+                text.contains("حالت مطالعه") ->
+                    setFocusMode(NotificationManager.INTERRUPTION_FILTER_PRIORITY, "مطالعه")
+
+                text.contains("حالت خواب") ->
+                    setFocusMode(NotificationManager.INTERRUPTION_FILTER_ALARMS, "خواب")
+
+                text.contains("حالت سایلنت") || text.contains("بی صدا") ->
+                    setFocusMode(NotificationManager.INTERRUPTION_FILTER_NONE, "سایلنت")
+
+                text.contains("حالت عادی") ->
+                    setFocusMode(NotificationManager.INTERRUPTION_FILTER_ALL, "عادی")
+
+                text.contains("مزاحم نشو") ->
+                    setFocusMode(NotificationManager.INTERRUPTION_FILTER_PRIORITY, "مزاحم نشوید")
 
                 text.contains("تنظیمات") ->
                     openSettings(Settings.ACTION_SETTINGS, "تنظیمات گوشی باز شد.")
