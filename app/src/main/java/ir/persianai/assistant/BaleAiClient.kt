@@ -12,7 +12,7 @@ import java.net.URL
 
 /**
  * Connects to the user's own Bale AI Flask server.
- * The server must use Apertus as its sole conversational model.
+ * The server manages its conversational model routing.
  * Same-phone Termux is the default; remote servers must use HTTPS.
  * No API key or model weights are embedded in this APK.
  */
@@ -58,7 +58,7 @@ class BaleAiClient(context: Context) {
             if (json != null && json.has("ok") && !json.optBoolean("ok", false)) {
                 throw IOException("سرور در دسترس است، اما وضعیت سلامت آن ناموفق است.")
             }
-            "اتصال به سرور Bale AI برقرار است؛ برای پاسخ‌گویی باید Apertus روی سرور فعال باشد."
+            "اتصال به سرور Bale AI برقرار است؛ برای پاسخ‌گویی باید مسیریاب هوش مصنوعی روی سرور فعال باشد."
         } catch (error: Exception) {
             throw IOException(userFriendlyError(error), error)
         } finally {
@@ -85,7 +85,7 @@ class BaleAiClient(context: Context) {
             .put("messages", messages)
             .put(
                 "system_prompt",
-                "تو دستیار گفت‌وگویی فارسی هستی و فقط از مدل Apertus پاسخ می‌گیری. پاسخ را طبیعی و روشن بده. هرگز ادعا نکن عملی را روی گوشی انجام داده‌ای مگر برنامه نتیجه آن را تأیید کرده باشد. برای ارسال پیام یا برقراری تماس، تأیید خود کاربر لازم است."
+                "تو دستیار گفت‌وگویی فارسی هستی و از مسیریاب هوش مصنوعی سرور پاسخ می‌گیری. پاسخ را طبیعی و روشن بده. هرگز ادعا نکن عملی را روی گوشی انجام داده‌ای مگر برنامه نتیجه آن را تأیید کرده باشد. برای ارسال پیام یا برقراری تماس، تأیید خود کاربر لازم است."
             )
             .put("instructions", "پاسخ را به فارسی روان ارائه کن و زمینه گفت‌وگو را حفظ کن.")
 
@@ -174,11 +174,11 @@ class BaleAiClient(context: Context) {
                 message.contains("Connection refused", true) ->
                 "به سرور Bale AI وصل نشدم. بررسی کن Flask در Termux اجرا باشد و روی پورت ۵۰۰۰ گوش کند."
             message.contains("timeout", true) ->
-                "پاسخ Apertus دیر رسید. وضعیت مدل و سرور Termux را بررسی کن."
+                "پاسخ هوش مصنوعی دیر رسید. وضعیت مدل و سرور Termux را بررسی کن."
             message.contains("cleartext", true) ->
                 "اتصال محلی مجاز نیست. برای همین گوشی از localhost استفاده کن؛ سرور راه دور باید HTTPS داشته باشد."
             message.contains("کد ") -> message
-            else -> message.ifBlank { "ارتباط با سرور Apertus ناموفق بود." }
+            else -> message.ifBlank { "ارتباط با سرور هوش مصنوعی ناموفق بود." }
         }
     }
 }
