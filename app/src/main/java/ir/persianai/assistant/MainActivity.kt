@@ -222,7 +222,7 @@ private fun PersianAssistantScreen(
             Text("پاسخ صوتی", fontSize = 13.sp)
             Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = checkServer, enabled = !checkingServer) {
+            TextButton(onClick = { checkServer() }, enabled = !checkingServer) {
                 Text(if (checkingServer) "بررسی…" else "آزمایش اتصال")
             }
             TextButton(onClick = stopSpeaking) { Text("توقف صدا") }
