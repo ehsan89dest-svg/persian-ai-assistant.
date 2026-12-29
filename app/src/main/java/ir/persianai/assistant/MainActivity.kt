@@ -244,7 +244,10 @@ private fun PersianAssistantScreen(
                 TextButton(onClick = {
                     context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
                     showSetup = false
-                }) { Text("متوجه شدم") }
+                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }) { Text("متوجه شدم و ادامه") }
             },
             dismissButton = { TextButton(onClick = { showSetup = false }) { Text("بعداً") } }
         )
