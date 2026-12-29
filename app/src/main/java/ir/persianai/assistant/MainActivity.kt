@@ -259,9 +259,12 @@ private fun PersianAssistantScreen(
             confirmButton = {
                 TextButton(onClick = {
                     try {
-                        baleAi.saveAddress(serverAddressInput.trim())
-                        showServerDialog = false
-                        checkServer()
+                        if (baleAi.saveAddress(serverAddressInput.trim())) {
+                            showServerDialog = false
+                            checkServer()
+                        } else {
+                            serverStatus = "نشانی سرور معتبر نیست."
+                        }
                     } catch (_: Exception) {
                         serverStatus = "نشانی سرور معتبر نیست."
                     }
