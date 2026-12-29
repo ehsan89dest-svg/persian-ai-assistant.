@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "PersianAssistant"
-include(":app")
+include(":app", ":llama-kt")
+project(":llama-kt").projectDir = file("libs/llama.kt/llama-kt")

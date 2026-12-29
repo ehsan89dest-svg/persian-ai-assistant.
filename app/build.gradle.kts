@@ -10,10 +10,11 @@ android {
 
     defaultConfig {
         applicationId = "ir.persianai.assistant"
-        minSdk = 26
+        ndk { abiFilters += "arm64-v8a" }
+        minSdk = 29
         targetSdk = 35
-        versionCode = 56
-        versionName = "5.6.0"
+        versionCode = 57
+        versionName = "5.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -45,6 +46,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":llama-kt"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")

@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: دریافت فایل‌های پروژه
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: دریافت مدل‌های گفتار فارسی آفلاین
         run: |
@@ -42,18 +44,42 @@ jobs:
           test "$(stat -c%s app/src/main/assets/models/tiny-ava-v2.onnx)" -eq 36034045
           sha256sum app/src/main/assets/models/*.onnx | tee app/src/main/assets/models/SHA256SUMS.txt
 
-      - name: نصب جاوا ۱۷
+      - name: آماده‌سازی موتور بومی llama.cpp
+        run: |
+          set -euo pipefail
+          git -C libs/llama.kt submodule update --init third_party/llama.cpp
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("libs/llama.kt/llama-kt/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace(
+              'plugins { id("com.android.library") }',
+              'plugins { id("com.android.library"); id("org.jetbrains.kotlin.android") }'
+          )
+          s = s.replace(
+              'externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }',
+              'externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }'
+          )
+          p.write_text(s)
+          if 'org.jetbrains.kotlin.android' not in p.read_text():
+              raise SystemExit("Failed to apply Kotlin Android plugin to llama-kt")
+          PY
+          bash libs/llama.kt/scripts/bootstrap.sh
+      - name: نصب جاوا ۲۱
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
+      - name: نصب ابزارهای Android NDK و CMake
+        run: |
+          yes | sdkmanager --install "ndk;27.2.12479018" "cmake;3.31.6"
       - name: تنظیم Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۵٫۶
+      - name: ساخت APK نسخه ۵٫۷
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -65,7 +91,7 @@ jobs:
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-5.6.0-debug
+          name: Persian-AI-Assistant-5.7.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -78,12 +104,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v5.6.0-debug-${SHORT_SHA}"
+          TAG="v5.7.0-debug-${SHORT_SHA}"
           NOTES="Debug APK for Persian AI Assistant 5.6.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
           gh release create "${TAG}" \
-            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.6.0-debug.apk" \
+            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.7.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Persian AI Assistant 5.6.0 (debug)" \
+            --title "Persian AI Assistant 5.7.0 (offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease

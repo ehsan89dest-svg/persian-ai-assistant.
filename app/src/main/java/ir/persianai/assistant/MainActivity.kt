@@ -71,7 +71,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val engine = AssistantEngine(this)
-        val baleAi = BaleAiClient(this)
+        val localAi = LocalAiEngine(this)
+        val aiReadyState = mutableStateOf(false)
+        val aiStatusState = mutableStateOf("برای چت هوشمند، مدل رایگان آفلاین را یک‌بار دریافت کن (حدود ۴۲۹ مگابایت).")
+        val aiProgressState = mutableStateOf(0f)
+        val aiPreparingState = mutableStateOf(false)
         speechEngine = TinyAvaEngine.getInstance(this)
         lifecycleScope.launch {
             try {
@@ -83,6 +87,51 @@ class MainActivity : ComponentActivity() {
                 speechStatusState.value = "بارگذاری موتور صدای فارسی داخلی ناموفق بود."
             }
         }
+        if (localAi.hasDownloadedModel()) {
+            aiPreparingState.value = true
+            aiStatusState.value = "مدل روی گوشی موجود است؛ در حال بارگذاری موتور هوش مصنوعی…"
+            lifecycleScope.launch {
+                try {
+                    aiReadyState.value = localAi.loadIfPresent()
+                    aiStatusState.value = if (aiReadyState.value) {
+                        "هوش مصنوعی آفلاین آماده است؛ پاسخ‌ها روی همین گوشی ساخته می‌شوند."
+                    } else {
+                        "مدل آفلاین پیدا نشد؛ برای دریافت آن دکمهٔ آماده‌سازی را بزن."
+                    }
+                } catch (error: Exception) {
+                    aiStatusState.value = error.message ?: "بارگذاری مدل آفلاین ناموفق بود."
+                } finally {
+                    aiPreparingState.value = false
+                }
+            }
+        }
+
+        fun prepareOfflineAi() {
+            if (aiPreparingState.value || aiReadyState.value) return
+            aiPreparingState.value = true
+            aiProgressState.value = 0f
+            aiStatusState.value = "در حال دریافت مدل هوش مصنوعی رایگان…"
+            lifecycleScope.launch {
+                try {
+                    localAi.downloadAndLoad { downloaded, total ->
+                        val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                        runOnUiThread {
+                            aiProgressState.value = fraction
+                            val percent = (fraction * 100f).toInt()
+                            aiStatusState.value = "دریافت مدل آفلاین: " + percent + "٪"
+                        }
+                    }
+                    aiReadyState.value = true
+                    aiProgressState.value = 1f
+                    aiStatusState.value = "هوش مصنوعی آفلاین آماده است؛ از این پس برای پاسخ‌گویی به اینترنت یا API نیاز ندارد."
+                } catch (error: Exception) {
+                    aiStatusState.value = error.message ?: "دریافت یا بارگذاری مدل انجام نشد."
+                } finally {
+                    aiPreparingState.value = false
+                }
+            }
+        }
+
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -102,7 +151,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 PersianAssistantScreen(
                     engine = engine,
-                    baleAi = baleAi,
+                    localAi = localAi,
+                    aiReady = aiReadyState.value,
+                    aiStatus = aiStatusState.value,
+                    aiProgress = aiProgressState.value,
+                    aiPreparing = aiPreparingState.value,
+                    prepareOfflineAi = { prepareOfflineAi() },
                     speechReady = speechReadyState.value,
                     speechStatus = speechStatusState.value,
                     speak = { message -> speakPersian(message) },
@@ -159,7 +213,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PersianAssistantScreen(
     engine: AssistantEngine,
-    baleAi: BaleAiClient,
+    localAi: LocalAiEngine,
+    aiReady: Boolean,
+    aiStatus: String,
+    aiProgress: Float,
+    aiPreparing: Boolean,
+    prepareOfflineAi: () -> Unit,
     speechReady: Boolean,
     speechStatus: String,
     speak: (String) -> Unit,
@@ -173,7 +232,7 @@ private fun PersianAssistantScreen(
         context.getSharedPreferences("assistant_chat", android.content.Context.MODE_PRIVATE)
     }
     val welcomeMessage = ChatMessage(
-        "سلام! من دستیار هوشمند فارسی‌ات هستم. فرمان‌های گوشی را با مجوز تو اجرا می‌کنم و پرسش‌های گفت‌وگویی را به Apertus می‌فرستم.",
+        "سلام! من دستیار هوشمند فارسی‌ات هستم. پرسش‌ها را با یک مدل هوش مصنوعی روی خود گوشی پاسخ می‌دهم و فرمان‌های گوشی را فقط با اجازهٔ تو اجرا می‌کنم.",
         false
     )
     val messages = remember {
@@ -201,24 +260,6 @@ private fun PersianAssistantScreen(
     var showControls by remember { mutableStateOf(false) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var showServerDialog by remember { mutableStateOf(false) }
-    var serverAddressInput by remember { mutableStateOf(baleAi.address()) }
-    var serverStatus by remember { mutableStateOf("در حال بررسی اتصال به سرور Apertus…") }
-    var checkingServer by remember { mutableStateOf(false) }
-
-    fun checkServer() {
-        checkingServer = true
-        scope.launch {
-            serverStatus = try {
-                baleAi.healthCheck()
-            } catch (error: Exception) {
-                error.message ?: "سرور در دسترس نیست."
-            }
-            checkingServer = false
-        }
-    }
-
-    LaunchedEffect(Unit) { checkServer() }
     LaunchedEffect(messages.size, busy) {
         val count = messages.size + if (busy) 1 else 0
         if (count > 0) listState.animateScrollToItem(count - 1)
@@ -228,7 +269,8 @@ private fun PersianAssistantScreen(
         sendAssistantCommand(
             command = command,
             engine = engine,
-            baleAi = baleAi,
+            localAi = localAi,
+            aiReady = aiReady,
             messages = messages,
             scope = scope,
             voiceEnabled = voiceEnabled,
@@ -304,32 +346,6 @@ private fun PersianAssistantScreen(
             dismissButton = { TextButton(onClick = { showSetup = false }) { Text("بعداً") } }
         )
     }
-    if (showServerDialog) {
-        AlertDialog(
-            onDismissRequest = { showServerDialog = false },
-            title = { Text("نشانی سرور هوش مصنوعی") },
-            text = {
-                OutlinedTextField(value = serverAddressInput, onValueChange = { serverAddressInput = it }, label = { Text("نشانی سرور") }, singleLine = true)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    try {
-                        if (baleAi.saveAddress(serverAddressInput.trim())) {
-                            showServerDialog = false
-                            checkServer()
-                        } else {
-                            serverStatus = "نشانی سرور معتبر نیست؛ برای سرور دوردست از HTTPS استفاده کن."
-                            android.widget.Toast.makeText(context, serverStatus, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    } catch (_: Exception) {
-                        serverStatus = "نشانی سرور معتبر نیست؛ برای سرور دوردست از HTTPS استفاده کن."
-                            android.widget.Toast.makeText(context, serverStatus, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }) { Text("ذخیره") }
-            },
-            dismissButton = { TextButton(onClick = { showServerDialog = false }) { Text("انصراف") } }
-        )
-    }
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
@@ -343,14 +359,37 @@ private fun PersianAssistantScreen(
         Text(if (busy) "در حال فکر کردن…" else "چطور می‌تونم کمکت کنم؟",
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!aiReady) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    aiStatus,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (aiPreparing) {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = aiProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = prepareOfflineAi, modifier = Modifier.fillMaxWidth()) {
+                        Text("دریافت و فعال‌سازی هوش مصنوعی آفلاین · حدود ۴۲۹ مگابایت")
+                    }
+                }
+            }
+        }
         if (showControls) {
-            Text(serverStatus, fontSize = 11.sp)
+            Text(aiStatus, fontSize = 11.sp)
             Text(speechStatus, fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("پاسخ صوتی", fontSize = 13.sp)
                 Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
-                TextButton(onClick = { checkServer() }, enabled = !checkingServer) { Text("اتصال") }
-                TextButton(onClick = { serverAddressInput = baleAi.address(); showServerDialog = true }) { Text("سرور") }
                 TextButton(onClick = stopSpeaking) { Text("توقف") }
             }
         }
@@ -509,7 +548,8 @@ private fun AssistantOrb(isThinking: Boolean) {
 private fun sendAssistantCommand(
     command: String,
     engine: AssistantEngine,
-    baleAi: BaleAiClient,
+    localAi: LocalAiEngine,
+    aiReady: Boolean,
     messages: MutableList<ChatMessage>,
     scope: CoroutineScope,
     voiceEnabled: Boolean,
@@ -546,15 +586,22 @@ private fun sendAssistantCommand(
         return
     }
 
+    if (!aiReady) {
+        val response = "برای فعال‌شدن چت هوشمند رایگان و آفلاین، یک‌بار مدل حدود ۴۲۹ مگابایتی را از دکمهٔ آماده‌سازی دریافت کن. فرمان‌های پشتیبانی‌شدهٔ گوشی بدون دانلود مدل هم کار می‌کنند."
+        messages.add(ChatMessage(response, false))
+        if (voiceEnabled) speak(response)
+        return
+    }
+
     setBusy(true)
     scope.launch {
         val history = messages.map { message ->
             (if (message.isUser) "user" else "assistant") to message.text
         }
         val response = try {
-            baleAi.reply(history)
+            localAi.reply(history)
         } catch (error: Exception) {
-            error.message ?: "سرور Apertus پاسخ نداد؛ اتصال اینترنت برای اجرای Flask در Termux و وضعیت مدل Apertus را بررسی کن."
+            error.message ?: "پاسخ‌گویی آفلاین ناموفق بود. حافظهٔ آزاد گوشی و آماده‌بودن مدل را بررسی کن."
         }
         messages.add(ChatMessage(response, false))
         setBusy(false)

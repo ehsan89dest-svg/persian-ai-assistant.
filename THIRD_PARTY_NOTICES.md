@@ -21,3 +21,11 @@ The `g2p_encoder.onnx` and `g2p_decoder.onnx` assets originate from the upstream
 Runtime dependency: `com.microsoft.onnxruntime:onnxruntime-android:1.20.0`. ONNX Runtime is distributed under the MIT License: https://github.com/microsoft/onnxruntime/blob/main/LICENSE.
 
 Refer to the upstream projects for complete license terms, model cards, and attribution requirements.
+
+## Local language model and inference runtime
+
+- **Qwen3-0.6B GGUF (Q4_0)** is downloaded from https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF. The model repository identifies the model as Apache-2.0 licensed. The model weights are not embedded in this source repository or APK; the app downloads the public GGUF file directly on first use.
+- **llama.kt** is an Apache-2.0 Kotlin/JNI Android binding for llama.cpp: https://github.com/tensai-app/llama.kt
+- **llama.cpp** is distributed under the MIT license: https://github.com/ggml-org/llama.cpp
+
+Users should consult the linked upstream model cards and source repositories for complete license terms.
