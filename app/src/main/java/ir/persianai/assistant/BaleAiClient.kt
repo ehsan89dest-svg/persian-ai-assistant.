@@ -83,6 +83,8 @@ class BaleAiClient(context: Context) {
             .put("prompt", userText)
             .put("history", messages)
             .put("messages", messages)
+            .put("system_prompt", "تو دستیار گفت‌وگویی فارسی هستی. با لحنی طبیعی، گرم و محترمانه پاسخ بده؛ زمینه گفت‌وگو را حفظ کن، در صورت ابهام سؤال کوتاه بپرس و هرگز ادعا نکن عملی را روی گوشی انجام داده‌ای مگر برنامه نتیجه آن را تأیید کرده باشد.")
+            .put("instructions", "پاسخ‌ها را به فارسی روان و متناسب با زمینه مکالمه ارائه کن.")
 
         val endpoints = listOf("/api/assistant", "/api/chat")
         var lastFailure: Exception? = null
