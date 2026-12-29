@@ -63,7 +63,7 @@
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
-        <receiver
+        <service android:name=".FloatingAccessService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">\n            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>\n            <meta-data android:name="android.accessibilityservice" android:resource="@xml/floating_accessibility" />\n        </service>\n\n        <receiver
             android:name=".PersianDeviceAdminReceiver"
             android:description="@string/device_admin_description"
             android:exported="true"
