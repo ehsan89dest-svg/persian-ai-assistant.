@@ -356,7 +356,7 @@ private fun PersianAssistantScreen(
                         label = { Text("نشانی سرور") },
                         placeholder = { Text(BaleAiClient.DEFAULT_BASE_URL) }
                     )
-                    Text("کلید Public AI لازم نیست. سرور قبلی Bale AI باید در حال اجرا باشد.", fontSize = 12.sp)
+                    Text("برای این اتصال هیچ کلید جداگانه‌ای لازم نیست. سرور قبلی Bale AI باید در حال اجرا باشد.", fontSize = 12.sp)
                 }
             },
             confirmButton = {
