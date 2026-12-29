@@ -75,10 +75,20 @@ class LocalAiEngine(context: Context) {
             val engine = runtime ?: throw IOException("موتور آفلاین هنوز آماده نیست؛ ابتدا آماده‌سازی را انجام بده.")
             val messages = ArrayList<LlamaChatMessage>()
             messages.add(LlamaChatMessage("system", SYSTEM_PROMPT))
-            history.takeLast(10).forEach { (role, content) ->
-                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
-                    messages.add(LlamaChatMessage(role, content.take(3500)))
-                }
+            // Bound the total prompt history to protect the small on-device context window.
+            // Newest messages are kept first; long messages are clipped safely.
+            var remainingCharacters = 2400
+            val selectedHistory = mutableListOf<Pair<String, String>>()
+            for ((role, content) in history.asReversed()) {
+                if (role != "user" && role != "assistant") continue
+                val cleanContent = content.trim()
+                if (cleanContent.isEmpty() || remainingCharacters <= 0) continue
+                val clippedContent = cleanContent.take(remainingCharacters)
+                selectedHistory.add(role to clippedContent)
+                remainingCharacters -= clippedContent.length
+            }
+            selectedHistory.asReversed().forEach { (role, content) ->
+                messages.add(LlamaChatMessage(role, content))
             }
 
             val prompt = engine.formatChat(messages, enableThinking = false)
