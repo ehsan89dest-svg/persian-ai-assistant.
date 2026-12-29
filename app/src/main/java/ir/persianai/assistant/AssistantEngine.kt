@@ -203,12 +203,19 @@ class AssistantEngine(private val context: Context) {
             "کروم" to "Chrome",
             "دوربین" to "Camera",
             "نقشه" to "Maps",
-            "بله" to "بله"
+            "بله" to "بله",
+            "گوگل پلی" to "Google Play",
+            "گوگل" to "Chrome"
         )
         val targetEntry = aliases.entries.firstOrNull { command.contains(it.key) }
         val target = targetEntry?.value ?: command
             .replace("باز کن", "")
             .replace("بازش کن", "")
+            .replace("برو توی", "")
+            .replace("برو تو", "")
+            .replace("برو به", "")
+            .replace("وارد شو", "")
+            .replace("اجرا کن", "")
             .replace("را", "")
             .replace("برنامه", "")
             .trim()
@@ -219,7 +226,9 @@ class AssistantEngine(private val context: Context) {
             "تلگرام" to listOf("org.telegram.messenger"),
             "اینستاگرام" to listOf("com.instagram.android"),
             "کروم" to listOf("com.android.chrome"),
-            "یوتیوب" to listOf("com.google.android.youtube")
+            "یوتیوب" to listOf("com.google.android.youtube"),
+            "گوگل پلی" to listOf("com.android.vending"),
+            "گوگل" to listOf("com.google.android.googlequicksearchbox", "com.android.chrome")
         )
         val packageKey = knownPackages.keys.firstOrNull { command.contains(it) }
         if (packageKey != null) {
@@ -364,29 +373,36 @@ class AssistantEngine(private val context: Context) {
      * True only for commands that the app can safely perform on-device.
      * All other natural-language questions are routed to Apertus.
      */
+    private fun isSearchCommand(text: String): Boolean =
+        listOf("سرچ کن", "جستجو کن", "جست‌وجو کن", "در گوگل", "توی گوگل", "گوگل سرچ", "در اینترنت بگرد").any { text.contains(it) }
+
+    private fun isPlayStoreCommand(text: String): Boolean =
+        text.contains("گوگل پلی") && listOf("پیدا", "جستجو", "سرچ", "باز کن", "دانلود").any { text.contains(it) }
+
+    private fun isOpenAppCommand(text: String): Boolean {
+        val verbs = listOf("باز کن", "بازش کن", "اجرا کن", "برو تو", "برو به", "وارد شو")
+        val appNames = listOf("دوربین", "بله", "واتساپ", "تلگرام", "کروم", "اینستاگرام", "یوتیوب", "گالری", "ماشین حساب", "گوگل", "شاد", "تنظیمات", "ساعت", "تقویم", "برنامه")
+        return verbs.any { text.contains(it) } && appNames.any { text.contains(it) }
+    }
+
     fun handlesLocally(command: String): Boolean {
         val text = normalize(command)
-        if (text.isBlank()) return true
+        if (text.isBlank()) return false
         return when {
             Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) -> true
             listOf("زنگ بزن", "تماس بگیر", "تماس بده").any { text.contains(it) } -> true
-            (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) &&
-                (text.contains("روشن") || text.contains("خاموش")) -> true
+            (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && (text.contains("روشن") || text.contains("خاموش")) -> true
             text.contains("صدا") && listOf("زیاد", "افزایش", "بلند", "کم", "کاهش", "پایین").any { text.contains(it) } -> true
             text.contains("تایمر") -> true
-            listOf("زنگ", "هشدار", "آلارم", "بیدارم کن").any { text.contains(it) } -> true
+            text.contains("آلارم") || text.contains("بیدارم کن") || (text.contains("زنگ") && listOf("صبح", "فردا", "ساعت").any { text.contains(it) }) -> true
             text.contains("تقویم") && listOf("ثبت", "اضافه", "یادداشت").any { text.contains(it) } -> true
             listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } -> true
-            text.contains("حالت مطالعه") || text.contains("حالت خواب") ||
-                text.contains("حالت سایلنت") || text.contains("بی صدا") ||
-                text.contains("مزاحم نشو") || text.contains("حالت عادی") -> true
-            text.contains("تنظیمات") -> true
-            text.contains("جستجو کن") || text.contains("جست‌وجو کن") || text.contains("اینترنت را جستجو") -> true
-            text.contains("باز کن") || text.contains("بازش کن") || text.contains("اجرا کن") ||
-                text.contains("برو تو") || text.contains("برنامه") -> true
+            text.contains("حالت مطالعه") || text.contains("حالت خواب") || text.contains("حالت سایلنت") || text.contains("بی صدا") || text.contains("مزاحم نشو") || text.contains("حالت عادی") -> true
+            text.contains("تنظیمات") && listOf("باز", "برو", "وارد").any { text.contains(it) } -> true
+            isPlayStoreCommand(text) || isSearchCommand(text) -> true
+            text.contains("دوربین") && listOf("باز", "برو", "اجرا", "وارد").any { text.contains(it) } -> true
+            isOpenAppCommand(text) -> true
             text.contains("ساعت چنده") || text.contains("ساعت چند است") -> true
-            text == "سلام" || text.startsWith("سلام ") -> true
-            text.contains("چه کار") || text.contains("راهنما") || text.contains("کمک") -> true
             text.contains("خاموش کن") || text.contains("ریستارت") || text.contains("راه اندازی مجدد") -> true
             else -> false
         }
@@ -394,19 +410,48 @@ class AssistantEngine(private val context: Context) {
 
     private fun searchWeb(command: String): String {
         val query = command
-            .replace("در اینترنت جستجو کن", "")
-            .replace("اینترنت را جستجو کن", "")
-            .replace("جستجو کن", "")
-            .replace("جست‌وجو کن", "")
-            .replace("درباره", "")
+            .replace("این جمله رو", "").replace("این عبارت رو", "")
+            .replace("در گوگل", "").replace("توی گوگل", "").replace("گوگل سرچ", "")
+            .replace("در اینترنت", "").replace("اینترنت را", "")
+            .replace("سرچ کن", "").replace("جستجو کن", "").replace("جست‌وجو کن", "").replace("بگرد", "")
             .trim()
-        if (query.isBlank()) return "موضوع جست‌وجو را هم بگو."
-        val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
-            putExtra(SearchManager.QUERY, query)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (query.isBlank()) return "عبارت مورد جست‌وجو را هم بگو."
+        val intent = Intent(Intent.ACTION_WEB_SEARCH).apply { putExtra(SearchManager.QUERY, query); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        return try {
+            if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
+            else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "نتایج جست‌وجوی «" + query + "» باز شد."
+        } catch (_: Exception) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "نتایج جست‌وجوی «" + query + "» باز شد."
         }
-        context.startActivity(intent)
-        return "جست‌وجوی «" + query + "» باز شد."
+    }
+
+    private fun searchPlayStore(command: String): String {
+        val query = command.replace("برو توی", "").replace("برو به", "")
+            .replace("در گوگل پلی", "").replace("توی گوگل پلی", "").replace("گوگل پلی", "")
+            .replace("برنامه", "").replace("اپلیکیشن", "").replace("پیدا کن", "").replace("جستجو کن", "")
+            .replace("سرچ کن", "").replace("دانلود کن", "")
+            .replace(Regex("\\s+(رو|را)$"), "").trim()
+        if (query.isBlank()) return "نام برنامه‌ای را که می‌خواهی در گوگل پلی پیدا کنم بگو."
+        val marketUrl = "market://search?q=" + Uri.encode(query) + "&c=apps"
+        return try {
+            val market = Intent(Intent.ACTION_VIEW, Uri.parse(marketUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (market.resolveActivity(context.packageManager) != null) context.startActivity(market)
+            else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=" + Uri.encode(query) + "&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "نتایج برنامه «" + query + "» در گوگل پلی باز شد؛ نصب را خودت بررسی و تأیید کن."
+        } catch (_: Exception) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=" + Uri.encode(query) + "&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "صفحه جست‌وجوی گوگل پلی باز شد."
+        }
+    }
+
+    private fun openCamera(): String {
+        val intent = Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            if (intent.resolveActivity(context.packageManager) == null) "برنامه دوربین روی این گوشی پیدا نشد."
+            else { context.startActivity(intent); "برنامه دوربین باز شد." }
+        } catch (_: Exception) { "بازکردن دوربین ممکن نشد؛ برنامه دوربین گوشی را بررسی کن." }
     }
 
     fun execute(command: String): String {
@@ -460,14 +505,19 @@ class AssistantEngine(private val context: Context) {
                 text.contains("مزاحم نشو") ->
                     setFocusMode(NotificationManager.INTERRUPTION_FILTER_PRIORITY, "مزاحم نشوید")
 
-                text.contains("تنظیمات") ->
+                isPlayStoreCommand(text) ->
+                    searchPlayStore(text)
+
+                text.contains("دوربین") && listOf("باز", "برو", "اجرا", "وارد").any { text.contains(it) } ->
+                    openCamera()
+
+                text.contains("تنظیمات") && listOf("باز", "برو", "وارد").any { text.contains(it) } ->
                     openSettings(Settings.ACTION_SETTINGS, "تنظیمات گوشی باز شد.")
 
-                text.contains("جستجو کن") || text.contains("جست‌وجو کن") || text.contains("اینترنت را جستجو") ->
+                isSearchCommand(text) ->
                     searchWeb(text)
 
-                text.contains("باز کن") || text.contains("بازش کن") || text.contains("اجرا کن") ||
-                    text.contains("برو تو") || text.contains("برنامه") ->
+                isOpenAppCommand(text) ->
                     openApp(text)
 
                 text.contains("ساعت چنده") || text.contains("ساعت چند است") ->
