@@ -1,4 +1,4 @@
-name: Build Persian AI Assistant 6.0 Ultra
+name: Build Ehsan Persian Assistant 7.0 Offline
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v6-0-${{ github.ref }}
+  group: android-build-v7-0-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,15 +45,25 @@ jobs:
           test "$(stat -c%s app/src/main/assets/models/tiny-ava-v2.onnx)" -eq 36034045
           sha256sum app/src/main/assets/models/*.onnx | tee app/src/main/assets/models/SHA256SUMS.txt
 
-      - name: بسته‌بندی مدل مکالمهٔ Qwen3 به‌صورت داخلی در APK
+      - name: بسته‌بندی مغز آفلاین Gemma 3 1B در APK
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/models
-          MODEL="app/src/main/assets/models/Qwen3-0.6B-Q4_0.gguf"
-          curl -fL --retry 4 --retry-delay 2 "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf?download=true" -o "$MODEL"
-          echo "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4  $MODEL" | sha256sum --check
-          test "$(stat -c%s "$MODEL")" -gt 400000000
-
+          MODEL="app/src/main/assets/models/Gemma3-1B-IT-Q3_K_M.gguf"
+          URL="https://huggingface.co/tensorblock/gemma-3-1b-it-GGUF/resolve/b914eb0dafc994ed99446d566d5df0c71f3e0c0e/gemma-3-1b-it-Q3_K_M.gguf?download=true"
+          curl -fL --retry 4 --retry-delay 3 "$URL" -o "$MODEL"
+          echo "8cfe662a8298508401e0f43ce573db3c31c2b5358bee07536bd0654034e0ebde  $MODEL" | sha256sum --check
+          test "$(stat -c%s "$MODEL")" -eq 722416256
+          cat > app/src/main/assets/models/MODEL_NOTICE.txt <<'EOF'
+          Ehsan Persian Assistant offline language model:
+          Gemma 3 1B IT, Q3_K_M quantization, GGUF.
+          Original model: google/gemma-3-1b-it
+          GGUF distribution: tensorblock/gemma-3-1b-it-GGUF
+          Pinned source revision: b914eb0dafc994ed99446d566d5df0c71f3e0c0e
+          Model SHA-256: 8cfe662a8298508401e0f43ce573db3c31c2b5358bee07536bd0654034e0ebde
+          Use is subject to Google's Gemma Terms: https://ai.google.dev/gemma/terms
+          The assistant app is independent and is not affiliated with Google.
+          EOF
 
       - name: نصب ابزار کامپایل shader های Vulkan
         run: |
@@ -120,7 +130,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۶٫۰ Ultra
+      - name: ساخت APK نهایی نسخه ۷٫۰ احسان
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -132,19 +142,26 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
           grep -q "package: name='ir.persianai.assistant.ultra'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionCode='60'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionName='6.0.0'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='70'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionName='7.0.0'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "native-code: 'arm64-v8a'" app/build/outputs/apk/debug/BADGING.txt
           unzip -t app/build/outputs/apk/debug/app-debug.apk
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'Qwen3-0.6B-Q4_0.gguf'
-          stat -c 'APK_SIZE_BYTES=%s' app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/APK_SIZE.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'Gemma3-1B-IT-Q3_K_M.gguf'
+          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -qi 'Qwen'; then
+            echo "Unexpected Qwen model found in final APK" >&2
+            exit 1
+          fi
+          APK_BYTES="$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)"
+          test "$APK_BYTES" -ge 900000000
+          test "$APK_BYTES" -le 1100000000
+          printf 'APK_SIZE_BYTES=%s\n' "$APK_BYTES" | tee app/build/outputs/apk/debug/APK_SIZE.txt
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-Ultra-6.0.0-offline
+          name: Ehsan-Persian-AI-Assistant-7.0.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -159,12 +176,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v6.0.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Persian AI Assistant Ultra 6.0.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Cross-app Accessibility is opt-in. Bale messages are drafted first and require explicit user confirmation before Send."
+          TAG="v7.0.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Ehsan Persian Assistant 7.0.0. Built from commit ${GITHUB_SHA}. This is a debug build, not a device-certified release. Gemma 3 1B inference runs locally. Cross-app Accessibility is opt-in. Bale messages are drafted first and require explicit user confirmation before Send."
           gh release create "${TAG}" \
-            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-Ultra-6.0.0-offline.apk" \
+            "app/build/outputs/apk/debug/app-debug.apk#Ehsan-Persian-AI-Assistant-7.0.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Persian AI Assistant Ultra 6.0.0 (offline AI)" \
+            --title "Ehsan Persian Assistant 7.0.0 (Gemma 3 offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease
