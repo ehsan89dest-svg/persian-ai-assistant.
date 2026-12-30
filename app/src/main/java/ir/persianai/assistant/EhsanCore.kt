@@ -42,7 +42,7 @@ object EhsanCore {
                 '٫' -> '.'
                 else -> ch
             }
-        }.joinToString(" ")
+        }.joinToString("")
 
         val percent = Regex("""^([+-]?\d+(?:\.\d+)?) درصد از ([+-]?\d+(?:\.\d+)?)$""")
             .matchEntire(digitText.trim())
