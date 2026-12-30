@@ -1,4 +1,4 @@
-name: Build Ehsan Persian Assistant 8.0 Native Core
+name: Build Ehsan Persian Assistant 8.1 Native Core
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v8-0-${{ github.ref }}
+  group: android-build-v8-1-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,7 +66,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: اجرای آزمون‌های واحد و ساخت APK نسخه ۸ احسان
+      - name: اجرای آزمون‌های واحد و ساخت APK نسخه ۸.۱ احسان
         run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -78,8 +78,8 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
           grep -q "package: name='ir.persianai.assistant.ehsan'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionCode='80'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionName='8.0.0'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='81'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionName='8.1.0'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "native-code: 'arm64-v8a'" app/build/outputs/apk/debug/BADGING.txt
           if grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then
@@ -99,7 +99,7 @@ jobs:
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ehsan-Persian-AI-Assistant-8.0.0-offline
+          name: Ehsan-Persian-AI-Assistant-8.1.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -114,12 +114,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v8.0.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Ehsan Persian Assistant 8.0.0. Built from commit ${GITHUB_SHA}. Ehsan is the sole Kotlin conversation core, with local rules, knowledge and arithmetic; no external language model is packaged. Unknown answers are declined. Unit tests run before packaging. The app has no INTERNET permission. Speech input uses Android recognition with an offline preference, which does not guarantee offline recognition. Requires Android 10+ and arm64-v8a. The debug signing key is cached from this build onward for compatible future updates. Cross-app Accessibility is opt-in. Bale sending requires the exact phrase: تایید ارسال, and visible recipient/text checks. Power/restart are not performed directly; only Android system power menu can be opened."
+          TAG="v8.1.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Ehsan Persian Assistant 8.1.0. Built from commit ${GITHUB_SHA}. Ehsan is the sole Kotlin conversation engine: expanded 70+ entry curated Persian knowledge banks, explainable local semantic matching, natural Persian arithmetic, and deterministic phone-command routing. No Gemma, Qwen, external language model or remote AI API is packaged. This is not a general generative LLM; unsupported questions are declined. Commands include opening and listing apps, flashlight, media volume, alarms, timer, calendar, manually timed daily prayer reminders, study/sleep/silent modes, battery/storage status, screen lock after admin permission, accessibility navigation and screenshots, Google search by opening the external browser, contact lookup, and message drafts. SMS and Bale actions require user review and confirmation. Persian speech output uses bundled ONNX assets; speech input uses Android recognition and is fully offline only if the device exposes Persian on-device recognition. No INTERNET permission is requested. Requires Android 10+ and arm64-v8a. Accessibility is opt-in; shutdown/restart are limited to the Android system power menu."
           gh release create "${TAG}" \
             "app/build/outputs/apk/debug/app-debug.apk#Ehsan-Persian-AI-Assistant-8.0.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Ehsan Persian Assistant 8.0.0 (Ehsan native core)" \
+            --title "Ehsan Persian Assistant 8.1.0 (Expanded Ehsan native core)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease
