@@ -453,9 +453,35 @@ class AssistantEngine(private val context: Context) {
         return verbs.any { text.contains(it) } && appNames.any { text.contains(it) }
     }
 
+    // Compound commands are deliberately restricted to reversible, local actions.
+    // Validate the entire plan before performing any step.
+    private fun compoundSteps(text: String): List<String> =
+        text.split(Regex("\\s+(?:و|بعدش|سپس)\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun isSafeCompoundStep(step: String): Boolean =
+        Regex("(?:چراغ(?: قوه)?|فلش)(?: را| رو)? (?:روشن|خاموش) کن").matches(step) ||
+        Regex("صدا(?: را| رو)? (?:زیاد|کم) کن").matches(step)
+
+    private fun executeCompound(text: String): String {
+        val steps = compoundSteps(text)
+        if (steps.size !in 2..4 || !steps.all(::isSafeCompoundStep)) {
+            return "برای اجرای چند فرمان، فقط روشن/خاموش کردن چراغ‌قوه و کم/زیاد کردن صدا پشتیبانی می‌شود. فرمان‌های دیگر را جداگانه بگو."
+        }
+        val results = mutableListOf<String>()
+        for ((index, step) in steps.withIndex()) {
+            val result = execute(step)
+            results.add("${index + 1}. $result")
+            if (!result.endsWith("شد.")) {
+                return results.joinToString("\\n") + "\\nفرمان‌های بعدی اجرا نشدند."
+            }
+        }
+        return results.joinToString("\\n")
+    }
+
     fun handlesLocally(command: String): Boolean {
         val text = normalize(command)
         if (text.isBlank()) return false
+        if (compoundSteps(text).size > 1 && compoundSteps(text).any(::isSafeCompoundStep)) return true
         return when {
             isBaleMessageCommand(text) -> true
             Regex("(?:به|برای)\\s+.+?\\s+(?:پیام بده|پیامک بده|اس ام اس بده|اسمس بده|پیام بفرست|پیامک بفرست)").containsMatchIn(text) -> true
@@ -527,6 +553,7 @@ class AssistantEngine(private val context: Context) {
     fun execute(command: String): String {
         val text = normalize(command)
         if (text.isBlank()) return "لطفاً فرمانت را وارد کن."
+        if (compoundSteps(text).size > 1 && compoundSteps(text).any(::isSafeCompoundStep)) return executeCompound(text)
 
         return try {
             when {
