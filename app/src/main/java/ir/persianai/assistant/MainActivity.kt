@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -138,7 +139,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(
+                colorScheme = if (isSystemInDarkTheme()) darkColorScheme(
+                    primary = Color(0xFFDCE3EA), onPrimary = Color(0xFF15191D),
+                    secondary = Color(0xFFA8B2BC), onSecondary = Color(0xFF15191D),
+                    background = Color(0xFF0D1014), onBackground = Color(0xFFF0F2F4),
+                    surface = Color(0xFF151A20), onSurface = Color(0xFFF0F2F4),
+                    surfaceVariant = Color(0xFF242B33), onSurfaceVariant = Color(0xFFBBC5CF),
+                    primaryContainer = Color(0xFF303A44), onPrimaryContainer = Color(0xFFF0F2F4)
+                ) else lightColorScheme(
                     primary = Color(0xFF262C32),
                     onPrimary = Color.White,
                     secondary = Color(0xFF7C8791),
@@ -362,12 +370,19 @@ private fun PersianAssistantScreen(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bale AI", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("دستیار فارسی", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text("مغز محلی · بدون API", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
         }
         Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
             AssistantOrb(isThinking = busy, isSpeaking = speaking)
         }
+        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(if (aiReady) "● موتور آفلاین آماده" else "○ موتور آفلاین آماده نیست", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(6.dp))
         Text(when { busy -> "در حال پردازش آفلاین…"; speaking -> "در حال صحبت…"; else -> "آماده برای فرمان یا پرسش فارسی" },
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
