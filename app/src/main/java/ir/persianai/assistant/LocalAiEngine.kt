@@ -16,34 +16,37 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Fully on-device Persian chat. The GGUF model is bundled in the APK.
- * No prompts, answers, API keys, cloud endpoints, or model downloads.
+ * Ehsan's offline conversation core.
+ * The Gemma 3 1B GGUF model is bundled in the APK; inference runs on-device.
+ * No cloud AI endpoint or API key is used for chat.
  */
 class LocalAiEngine(context: Context) {
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.filesDir, "models")
-    private val modelFile = File(modelDirectory, "qwen3-0.6b-q4_0.gguf")
-    private val partialFile = File(modelDirectory, "qwen3-0.6b-q4_0.gguf.part")
+    private val modelFile = File(modelDirectory, "gemma3-1b-it-q3_k_m.gguf")
+    private val partialFile = File(modelDirectory, "gemma3-1b-it-q3_k_m.gguf.part")
     private val gate = Mutex()
 
     @Volatile
     private var runtime: LlamaEngine? = null
 
     companion object {
-        const val MODEL_SIZE_HINT = 449_839_104L
-        private const val MIN_MODEL_BYTES = 400_000_000L
+        const val MODEL_SIZE_HINT = 722_416_256L
+        private const val MIN_MODEL_BYTES = 700_000_000L
         private const val MIN_FREE_SPACE_BYTES = 120_000_000L
-        private const val ASSET_NAME = "models/Qwen3-0.6B-Q4_0.gguf"
+        private const val ASSET_NAME = "models/Gemma3-1B-IT-Q3_K_M.gguf"
         private const val MODEL_SHA256 =
-            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+            "8cfe662a8298508401e0f43ce573db3c31c2b5358bee07536bd0654034e0ebde"
 
         private const val SYSTEM_PROMPT =
-            "تو مغز گفت‌وگوی آفلاین یک دستیار فارسی هستی. همیشه به زبان کاربر، روان و دقیق پاسخ بده. " +
+            "نام تو احسان است؛ مغز گفت‌وگوی آفلاین یک دستیار فارسی روی گوشی. همیشه به زبان کاربر، روان و دقیق پاسخ بده. " +
             "پیش از پاسخ، درخواست را تحلیل کن؛ نکات مهم را مرتب کن و نتیجه را روشن بیان کن، اما زنجیرهٔ تفکر خصوصی را نمایش نده. " +
             "برای سؤال ساده کوتاه و برای آموزش، ریاضی و حل مسئله مرحله‌به‌مرحله با فرمول و مثال مناسب توضیح بده. " +
             "در درخواست مبهم فقط یک سؤال روشن‌کننده بپرس. واقعیت، حدس و پیشنهاد را از هم جدا کن و در نبود اطمینان صادقانه بگو نمی‌دانی. " +
-            "منبع، عدد، رویداد، قابلیت گوشی یا نتیجه‌ای را جعل نکن. اگر اطلاعات به‌روز لازم است، بگو که این موتور آفلاین به وب زنده دسترسی ندارد. " +
-            "هرگز ادعا نکن فرمان گوشی اجرا شده مگر برنامه نتیجهٔ واقعی را تأیید کرده باشد؛ برای کار نیازمند مجوز، محدودیت اندروید را توضیح بده. " +
+            "منبع، عدد، رویداد، قابلیت گوشی یا نتیجه‌ای را جعل نکن. اطلاعات زندهٔ وب در این موتور آفلاین در دسترس نیست؛ برای جست‌وجوی وب از فرمان جست‌وجوی دستگاه استفاده کن. " +
+            "فرمان سخت‌افزاری را فقط از مسیر ابزارهای مجاز برنامه اجرا کن؛ هرگز ادعا نکن فرمان گوشی اجرا شده مگر نتیجهٔ واقعی تأیید شده باشد. " +
+            "برای ارسال پیام، تماس، ثبت رویداد یا هر اقدام بیرونی، متن و گیرنده را پیش‌نمایش بده و تأیید روشن کاربر را لازم بدان. " +
+            "توضیح بده که Android ممکن است برای دسترسی به بخش‌هایی از گوشی مجوز یا تأیید خود کاربر را لازم بداند. " +
             "پاسخ را منظم، کاربردی و بدون تکرار بنویس؛ از عنوان و فهرست فقط وقتی استفاده کن که فهم را بهتر کند."
     }
 
@@ -76,12 +79,10 @@ class LocalAiEngine(context: Context) {
 
     suspend fun reply(history: List<Pair<String, String>>): String = gate.withLock {
         withContext(Dispatchers.IO) {
-            val engine = runtime ?: throw IOException("موتور آفلاین هنوز آماده نیست؛ ابتدا آماده‌سازی را انجام بده.")
+            val engine = runtime ?: throw IOException("مغز آفلاین هنوز آماده نیست؛ ابتدا آماده‌سازی را انجام بده.")
             val messages = ArrayList<LlamaChatMessage>()
             messages.add(LlamaChatMessage("system", SYSTEM_PROMPT))
-            // Bound the total prompt history to protect the small on-device context window.
-            // Newest messages are kept first; long messages are clipped safely.
-            var remainingCharacters = 2400
+            var remainingCharacters = 3600
             val selectedHistory = mutableListOf<Pair<String, String>>()
             for ((role, content) in history.asReversed()) {
                 if (role != "user" && role != "assistant") continue
@@ -101,10 +102,10 @@ class LocalAiEngine(context: Context) {
             val generated = engine.completion(
                 prompt,
                 SamplingParams(
-                    nPredict = 220,
-                    temperature = 0.55f,
-                    topK = 30,
-                    topP = 0.9f,
+                    nPredict = 260,
+                    temperature = 0.62f,
+                    topK = 40,
+                    topP = 0.92f,
                     minP = 0f,
                     repeatPenalty = 1.08f,
                     repeatLastN = 64
@@ -120,10 +121,10 @@ class LocalAiEngine(context: Context) {
     }
 
     private fun isValidModel(file: File): Boolean {
-        if (!file.isFile || file.length() < MIN_MODEL_BYTES) return false
+        if (!file.isFile || file.length() != MODEL_SIZE_HINT) return false
         if (!sha256(file).equals(MODEL_SHA256, ignoreCase = true)) return false
         val metadata = runCatching { LlamaEngine.readMetadata(file.absolutePath) }.getOrNull()
-        return metadata?.architecture?.equals("qwen3", ignoreCase = true) == true
+        return metadata?.architecture?.equals("gemma3", ignoreCase = true) == true
     }
 
     private fun sha256(file: File): String {
@@ -145,24 +146,24 @@ class LocalAiEngine(context: Context) {
         if (runtime != null) return
         val memory = ActivityManager.MemoryInfo()
         (appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        if (memory.lowMemory || memory.availMem < 350_000_000L) {
-            throw IOException("حافظه RAM آزاد کافی نیست. برنامه‌های دیگر را ببند و دوباره تلاش کن.")
+        if (memory.lowMemory || memory.availMem < 650_000_000L) {
+            throw IOException("برای اجرای Gemma 3 حدود ۶۵۰ مگابایت RAM آزاد لازم است. برنامه‌های دیگر را ببند و دوباره تلاش کن.")
         }
         val candidate = LlamaEngine()
         try {
             candidate.load(
                 path = modelFile.absolutePath,
                 nGpuLayers = 0,
-                nCtx = 2048,
-                nThreads = minOf(Runtime.getRuntime().availableProcessors(), 3).coerceAtLeast(1),
+                nCtx = 1024,
+                nThreads = minOf(Runtime.getRuntime().availableProcessors(), 4).coerceAtLeast(2),
                 kvCacheType = "q8_0",
-                nBatch = 512,
-                nUbatch = 128
+                nBatch = 256,
+                nUbatch = 64
             )
             runtime = candidate
         } catch (error: Exception) {
             runCatching { candidate.free() }
-            throw IOException("بارگذاری مدل روی این گوشی ممکن نشد: " + (error.message ?: "خطای حافظه یا سازگاری"), error)
+            throw IOException("بارگذاری Gemma 3 روی این گوشی ممکن نشد: " + (error.message ?: "خطای حافظه یا سازگاری"), error)
         }
     }
 
@@ -172,7 +173,7 @@ class LocalAiEngine(context: Context) {
         }
         val requiredSpace = MODEL_SIZE_HINT + MIN_FREE_SPACE_BYTES
         if (modelDirectory.usableSpace < requiredSpace) {
-            throw IOException("فضای خالی کافی نیست؛ برای آماده‌سازی مدل داخلی حدود ۵۷۰ مگابایت فضای آزاد لازم است.")
+            throw IOException("برای آماده‌سازی مغز داخلی حدود ۸۴۵ مگابایت فضای خالی لازم است.")
         }
 
         try {
@@ -197,12 +198,12 @@ class LocalAiEngine(context: Context) {
             }
         } catch (error: Exception) {
             partialFile.delete()
-            throw IOException("فایل مدل در APK پیدا نشد یا کپی آن ناموفق بود.", error)
+            throw IOException("فایل Gemma 3 در بستهٔ نصب پیدا نشد یا کپی آن ناموفق بود.", error)
         }
 
         if (!isValidModel(partialFile)) {
             partialFile.delete()
-            throw IOException("صحت فایل مدل داخلی تأیید نشد؛ نصب برنامه را دوباره بررسی کن.")
+            throw IOException("صحت فایل Gemma 3 تأیید نشد؛ نصب برنامه را دوباره بررسی کن.")
         }
         if (modelFile.exists()) modelFile.delete()
         if (!partialFile.renameTo(modelFile)) {
