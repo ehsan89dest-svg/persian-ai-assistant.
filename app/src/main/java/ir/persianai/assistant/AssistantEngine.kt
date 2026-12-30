@@ -434,7 +434,7 @@ class AssistantEngine(private val context: Context) {
             .sorted()
             .take(30)
         return if (names.isEmpty()) "فهرست برنامه‌های قابل اجرا در دسترس نیست."
-        else "برنامه‌های قابل اجرا روی گوشی (تا ۳۰ مورد):\\n" + names.joinToString("، ")
+        else "برنامه‌های قابل اجرا روی گوشی (تا ۳۰ مورد):\n" + names.joinToString("، ")
     }
 
     private fun deviceStatus(): String {
@@ -592,10 +592,10 @@ class AssistantEngine(private val context: Context) {
             val result = execute(step)
             results.add("${index + 1}. $result")
             if (!result.endsWith("شد.")) {
-                return results.joinToString("\\n") + "\\nفرمان‌های بعدی اجرا نشدند."
+                return results.joinToString("\n") + "\nفرمان‌های بعدی اجرا نشدند."
             }
         }
-        return results.joinToString("\\n")
+        return results.joinToString("\n")
     }
 
     private fun accessibilityAction(action: Int, success: String): String {
