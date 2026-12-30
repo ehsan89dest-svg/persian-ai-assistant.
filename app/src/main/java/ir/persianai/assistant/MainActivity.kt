@@ -691,6 +691,13 @@ private fun sendAssistantCommand(
         if (voiceEnabled) speak(quick)
         return
     }
+    val deterministicAnswer = EhsanCore.answer(clean)
+    if (deterministicAnswer != null) {
+        messages.add(ChatMessage(deterministicAnswer, false))
+        if (voiceEnabled) speak(deterministicAnswer)
+        return
+    }
+
     if (engine.handlesLocally(clean)) {
         val response = try {
             engine.execute(clean)
