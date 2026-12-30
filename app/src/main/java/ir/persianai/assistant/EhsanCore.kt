@@ -48,8 +48,8 @@ object EhsanCore {
     fun respond(raw: String): String {
         if (raw.isBlank()) return "لطفاً پرسش یا فرمانت را بنویس."
         answer(raw)?.let { return it }
-        val text = raw.trim().replace('ي','ی').replace('ك','ک').replace('‌',' ')
-            .replace(Regex("\\s+"), " ").trimEnd('؟','?','!','.').lowercase()
+        val text = PersianKnowledge.normalize(raw)
+        PersianKnowledge.find(text)?.let { return it.response }
         val rules = listOf(
             setOf("سلام خوبی", "سلام چطوری", "درود", "شب بخیر") to "سلام! من احسان هستم. چه کاری انجام بدهم؟",
             setOf("ممنون", "مرسی", "خیلی ممنون") to "خواهش می‌کنم.",
