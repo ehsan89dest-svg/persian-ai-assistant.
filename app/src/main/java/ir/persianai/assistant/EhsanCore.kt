@@ -12,28 +12,58 @@ object EhsanCore {
     )
     private val greetings = setOf("سلام", "سلام احسان", "صبح بخیر", "عصر بخیر")
     fun answer(raw: String): String? {
-        val text = raw.trim().replace('ي','ی').replace('ك','ک').replace('‌',' ').replace(Regex("\\s+"), " ")
+        var text = PersianKnowledge.normalize(raw)
         if (text in greetings) return "سلام! من احسان هستم. چه کاری انجام بدهم؟"
-        if (text in setOf("تو کیستی", "تو کی هستی", "نام تو چیست")) return knowledge.getValue("احسان")
-        if (text in setOf("آفلاین هستی", "آیا اینترنت لازم داری")) return knowledge.getValue("اینترنت")
+        if (text in setOf("تو کیستی", "تو کی هستی", "نام تو چیست", "اسمت چیست")) return knowledge.getValue("احسان")
+        if (text in setOf("آفلاین هستی", "آیا اینترنت لازم داری", "بدون اینترنت کار می کنی")) return knowledge.getValue("اینترنت")
         if (text in setOf("آیا می توانی گوشی را خاموش کنی", "می توانی گوشی را خاموش کنی")) return knowledge.getValue("خاموش کردن گوشی")
-        if (text in setOf("قابلیت ها", "قابلیت‌ها", "چه کارهایی بلدی")) {
-            return "من احسان هستم. می‌توانم فرمان‌های پشتیبانی‌شدهٔ گوشی را اجرا کنم، محاسبات پایه را دقیق انجام دهم و با هستهٔ اختصاصی احسان به پرسش‌های پشتیبانی‌شده پاسخ بدهم. پیام‌ها برای تأیید تو آماده می‌شوند؛ خاموش‌کردن مستقیم گوشی در اختیار برنامه نیست."
+        if (text in setOf("قابلیت ها", "قابلیت‌های تو", "قابلیت‌ها", "چه کارهایی بلدی")) {
+            return "من احسان هستم. فرمان‌های پشتیبانی‌شدهٔ گوشی، تماس و پیامِ نیازمند تأیید، زنگ و تایمر، کنترل چراغ‌قوه و صدا، جست‌وجوی وب، محاسبات و بانک دانش فارسی را پوشش می‌دهم. اگر فرمانی به مجوز یا تأیید اندروید نیاز داشته باشد، آن را جداگانه اعلام می‌کنم."
         }
-        val explicit = Regex("^(?:حساب کن|محاسبه کن|حاصل)\\s*[:：]?\\s*(.+)$").matchEntire(text)
-        val candidate = explicit?.groupValues?.get(1) ?: text
-        val normalized = candidate.map { ch ->
+
+        // Accept common spoken Persian operators and small number words.
+        text = text.replace("به علاوه", "+").replace("بعلاوه", "+")
+            .replace("منهای", "-").replace("ضربدر", "*")
+            .replace("تقسیم بر", "/").replace("تقسیم‌بر", "/")
+        val numberWords = mapOf(
+            "صفر" to "0", "یک" to "1", "دو" to "2", "سه" to "3",
+            "چهار" to "4", "پنج" to "5", "شش" to "6", "شیش" to "6",
+            "هفت" to "7", "هشت" to "8", "نه" to "9", "ده" to "10"
+        )
+        for ((word, digit) in numberWords) {
+            text = text.replace(Regex("(^| )" + Regex.escape(word) + "(?= |$)")) { m ->
+                m.groupValues[1] + digit
+            }
+        }
+        val digitText = text.map { ch ->
             when (ch) {
                 in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
                 in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
-                '×','ض' -> '*'
-                '÷' -> '/'
-                '−' -> '-'
                 '٫' -> '.'
                 else -> ch
             }
-        }.joinToString("").replace(Regex("\\s+"), "")
-        if (!normalized.matches(Regex("[0-9+*/().%-]{1,120}")) || normalized.none { it in "+*/%" || it == '-' }) return null
+        }.joinToString(" ")
+
+        val percent = Regex("""^([+-]?\\d+(?:\\.\\d+)?) درصد از ([+-]?\\d+(?:\\.\\d+)?)$""")
+            .matchEntire(digitText.trim())
+        if (percent != null) {
+            return try {
+                val part = BigDecimal(percent.groupValues[1])
+                val whole = BigDecimal(percent.groupValues[2])
+                "نتیجه: " + part.multiply(whole).divide(BigDecimal("100"), MathContext.DECIMAL128)
+                    .stripTrailingZeros().toPlainString()
+            } catch (_: Exception) {
+                "عبارت درصدی معتبر نیست."
+            }
+        }
+
+        val explicit = Regex("^(?:حساب کن|محاسبه کن|حاصل)\\s*[:：]?\\s*(.+)$").matchEntire(digitText.trim())
+        var candidate = explicit?.groupValues?.get(1) ?: digitText
+        candidate = candidate.replace(Regex("\\s+"), "")
+        val normalized = candidate.replace('×', '*').replace('÷', '/').replace('−', '-')
+            .replace('ض', '*')
+        if (!normalized.matches(Regex("[0-9+*/().%-]{1,120}")) ||
+            normalized.none { it in "+*/%" || it == '-' }) return null
         return try {
             val result = Parser(normalized).parse().stripTrailingZeros().toPlainString()
             "نتیجهٔ محاسبه: $result"
