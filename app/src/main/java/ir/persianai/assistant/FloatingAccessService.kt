@@ -149,13 +149,19 @@ class FloatingAccessService : AccessibilityService() {
                 return globalAction(GLOBAL_ACTION_TAKE_SCREENSHOT, "درخواست عکس از صفحه به اندروید داده شد.")
         }
 
-        val match = Regex("""(?:برو به|گفتگوی|گفت و گوی)\s+([^،]+)""").find(normalized)
-        if (match != null) {
-            val name = match.groupValues[1].substringBefore(" و ").trim()
-            return if (openVisibleConversation(name)) {
-                "گفت‌وگو باز شد؛ پیش از ارسال پیام، متن و مخاطب را بررسی کن."
-            } else {
-                "گفت‌وگو در صفحه فعلی پیدا نشد یا نام مخاطب دقیق نبود."
+        val activePackage = rootInActiveWindow?.packageName?.toString()
+        val isBaleConversationRequest =
+            activePackage in balePackages &&
+                (normalized.contains("گفتگوی") || normalized.contains("گفت و گوی"))
+        if (isBaleConversationRequest) {
+            val match = Regex("""(?:گفتگوی|گفت و گوی)\s+([^،]+)""").find(normalized)
+            if (match != null) {
+                val name = match.groupValues[1].substringBefore(" و ").trim()
+                return if (openVisibleConversation(name)) {
+                    "گفت‌وگو باز شد؛ پیش از ارسال پیام، متن و مخاطب را بررسی کن."
+                } else {
+                    "گفت‌وگو در صفحه فعلی پیدا نشد یا نام مخاطب دقیق نبود."
+                }
             }
         }
         return try {
