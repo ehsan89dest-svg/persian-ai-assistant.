@@ -13,8 +13,8 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         minSdk = 29
         targetSdk = 35
-        versionCode = 71
-        versionName = "7.1.0"
+        versionCode = 80
+        versionName = "8.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -46,8 +46,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":llama-kt"))
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")

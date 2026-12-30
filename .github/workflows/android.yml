@@ -1,4 +1,4 @@
-name: Build Ehsan Persian Assistant 7.1 Offline
+name: Build Ehsan Persian Assistant 8.0 Native Core
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v7-1-${{ github.ref }}
+  group: android-build-v8-0-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,65 +45,6 @@ jobs:
           test "$(stat -c%s app/src/main/assets/models/tiny-ava-v2.onnx)" -eq 36034045
           sha256sum app/src/main/assets/models/*.onnx | tee app/src/main/assets/models/SHA256SUMS.txt
 
-      - name: بسته‌بندی مغز آفلاین Gemma 3 1B در APK
-        run: |
-          set -euo pipefail
-          mkdir -p app/src/main/assets/models
-          MODEL="app/src/main/assets/models/Gemma3-1B-IT-Q3_K_M.gguf"
-          URL="https://huggingface.co/tensorblock/gemma-3-1b-it-GGUF/resolve/b914eb0dafc994ed99446d566d5df0c71f3e0c0e/gemma-3-1b-it-Q3_K_M.gguf?download=true"
-          curl -fL --retry 4 --retry-delay 3 "$URL" -o "$MODEL"
-          echo "8cfe662a8298508401e0f43ce573db3c31c2b5358bee07536bd0654034e0ebde  $MODEL" | sha256sum --check
-          test "$(stat -c%s "$MODEL")" -eq 722416256
-          cat > app/src/main/assets/models/MODEL_NOTICE.txt <<'EOF'
-          Ehsan Persian Assistant offline language model:
-          Gemma 3 1B IT, Q3_K_M quantization, GGUF.
-          Original model: google/gemma-3-1b-it
-          GGUF distribution: tensorblock/gemma-3-1b-it-GGUF
-          Pinned source revision: b914eb0dafc994ed99446d566d5df0c71f3e0c0e
-          Model SHA-256: 8cfe662a8298508401e0f43ce573db3c31c2b5358bee07536bd0654034e0ebde
-          Use is subject to Google's Gemma Terms: https://ai.google.dev/gemma/terms
-          The assistant app is independent and is not affiliated with Google.
-          EOF
-
-      - name: نصب ابزار کامپایل shader های Vulkan
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y glslc
-          command -v glslc
-      - name: آماده‌سازی موتور بومی llama.cpp
-        run: |
-          set -euo pipefail
-          git -C libs/llama.kt submodule update --init --depth 1 --jobs 3 third_party/llama.cpp third_party/OpenCL-Headers third_party/OpenCL-ICD-Loader
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("libs/llama.kt/llama-kt/build.gradle.kts")
-          s = p.read_text()
-          s = s.replace(
-              'plugins { id("com.android.library") }',
-              'plugins { id("com.android.library"); id("org.jetbrains.kotlin.android") }'
-          )
-          s = s.replace(
-              'externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }',
-              'externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }'
-          )
-          p.write_text(s)
-          if 'org.jetbrains.kotlin.android' not in p.read_text():
-              raise SystemExit("Failed to apply Kotlin Android plugin to llama-kt")
-
-          # Snapdragon 450 / Cortex-A53 supports baseline ARMv8-A, not ARMv8.2 DotProd.
-          native_cmake = Path("libs/llama.kt/llama-kt/src/main/cpp/CMakeLists.txt")
-          native_source = native_cmake.read_text()
-          if "-march=armv8.2-a+dotprod" not in native_source:
-              raise SystemExit("Expected upstream CPU target flag was not found")
-          native_source = native_source.replace(
-              "# ARM64 target — armv8.2-a+dotprod only (no i8mm / no smmla)",
-              "# ARM64 baseline — compatible with Cortex-A53 / Snapdragon 450"
-          ).replace("-march=armv8.2-a+dotprod", "-march=armv8-a")
-          native_cmake.write_text(native_source)
-          if "-march=armv8.2-a+dotprod" in native_cmake.read_text():
-              raise SystemExit("Failed to select the ARMv8-A compatibility target")
-          PY
-          bash libs/llama.kt/scripts/bootstrap.sh
       - name: نصب جاوا ۲۱
         uses: actions/setup-java@v4
         with:
@@ -120,23 +61,12 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: ehsan-android-debug-keystore-v1
-      - name: نصب ابزارهای Android NDK و CMake
-        run: |
-          set -euo pipefail
-          sdkmanager --install "ndk;27.2.12479018" "cmake;3.31.6"
-          test -d "$ANDROID_HOME/ndk/27.2.12479018"
-          test -d "$ANDROID_HOME/cmake/3.31.6"
-      - name: ساخت کتابخانهٔ واسط OpenCL برای Android
-        run: |
-          set -euo pipefail
-          bash libs/llama.kt/scripts/build-opencl.sh
-          test -s libs/llama.kt/llama-kt/src/main/jniLibs/arm64-v8a/libOpenCL.so
       - name: تنظیم Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: اجرای آزمون‌های واحد و ساخت APK نسخه ۷٫۱ احسان
+      - name: اجرای آزمون‌های واحد و ساخت APK نسخه ۸ احسان
         run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -148,8 +78,8 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
           grep -q "package: name='ir.persianai.assistant.ehsan'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionCode='71'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionName='7.1.0'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='80'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionName='8.0.0'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "native-code: 'arm64-v8a'" app/build/outputs/apk/debug/BADGING.txt
           if grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then
@@ -157,21 +87,19 @@ jobs:
             exit 1
           fi
           unzip -t app/build/outputs/apk/debug/app-debug.apk
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'Gemma3-1B-IT-Q3_K_M.gguf'
-          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -qi 'Qwen'; then
-            echo "Unexpected Qwen model found in final APK" >&2
+          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -Eqi 'gemma|qwen|\\.gguf|llama'; then
+            echo "External language model unexpectedly packaged" >&2
             exit 1
           fi
           APK_BYTES="$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)"
-          test "$APK_BYTES" -ge 900000000
-          test "$APK_BYTES" -le 1100000000
+          test "$APK_BYTES" -gt 10000000
           printf 'APK_SIZE_BYTES=%s\n' "$APK_BYTES" | tee app/build/outputs/apk/debug/APK_SIZE.txt
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ehsan-Persian-AI-Assistant-7.1.0-offline
+          name: Ehsan-Persian-AI-Assistant-8.0.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -186,12 +114,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v7.1.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Ehsan Persian Assistant 7.1.0. Built from commit ${GITHUB_SHA}. Gemma 3 1B inference runs locally; unit tests run before packaging. The app has no INTERNET permission. Speech input uses Android recognition with an offline preference, which does not guarantee offline recognition. The APK is about 1 GB and copying the bundled model needs about 850 MB additional free storage. Requires Android 10+ and arm64-v8a. The first 7.1 install cannot reuse the ephemeral 7.0 debug signature, so uninstall 7.0 before installing 7.1 if Android reports a signature conflict. The debug signing key is cached from this build onward for compatible future updates. Cross-app Accessibility is opt-in. Bale sending requires the exact phrase: تایید ارسال, and visible recipient/text checks. Power/restart are not performed directly; only Android system power menu can be opened."
+          TAG="v8.0.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Ehsan Persian Assistant 8.0.0. Built from commit ${GITHUB_SHA}. Ehsan is the sole Kotlin conversation core, with local rules, knowledge and arithmetic; no external language model is packaged. Unknown answers are declined. Unit tests run before packaging. The app has no INTERNET permission. Speech input uses Android recognition with an offline preference, which does not guarantee offline recognition. Requires Android 10+ and arm64-v8a. The debug signing key is cached from this build onward for compatible future updates. Cross-app Accessibility is opt-in. Bale sending requires the exact phrase: تایید ارسال, and visible recipient/text checks. Power/restart are not performed directly; only Android system power menu can be opened."
           gh release create "${TAG}" \
-            "app/build/outputs/apk/debug/app-debug.apk#Ehsan-Persian-AI-Assistant-7.1.0-offline.apk" \
+            "app/build/outputs/apk/debug/app-debug.apk#Ehsan-Persian-AI-Assistant-8.0.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Ehsan Persian Assistant 7.1.0 (Gemma 3 offline AI)" \
+            --title "Ehsan Persian Assistant 8.0.0 (Ehsan native core)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease

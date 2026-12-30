@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EhsanCoreTest {
+    @Test fun ehsanOnlyAndUnknown() {
+        assertTrue(EhsanCore.respond("اسمت چیه").contains("احسان"))
+        assertTrue(EhsanCore.respond("فردا هوا چطور است").contains("دسترسی ندارم"))
+        assertTrue(EhsanCore.respond("موضوع ناشناخته ۹۹").contains("خارج از دانش"))
+        assertTrue(EhsanCore.respond("حاصل ۱۲×۳").contains("36"))
+    }
+
     @Test
     fun parsesPersianDigitsAndMultiplication() {
         assertEquals("نتیجهٔ محاسبه: 36", EhsanCore.answer("حاصل ۱۲×۳"))

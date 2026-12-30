@@ -76,11 +76,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val engine = AssistantEngine(this)
-        val localAi = LocalAiEngine(this)
-        val aiReadyState = mutableStateOf(false)
-        val aiStatusState = mutableStateOf("Gemma 3 1B داخل بستهٔ نزدیک ۱ گیگابایتی است؛ پس از نصب برای کپی مدل حدود ۸۵۰ مگابایت فضای خالی لازم است.")
-        val aiProgressState = mutableStateOf(0f)
-        val aiPreparingState = mutableStateOf(false)
+        val aiStatusState = mutableStateOf("هستهٔ اختصاصی احسان آماده است؛ پاسخ‌ها و فرمان‌های پشتیبانی‌شده روی گوشی پردازش می‌شوند.")
         speechEngine = TinyAvaEngine.getInstance(this)
         lifecycleScope.launch {
             try {
@@ -92,51 +88,6 @@ class MainActivity : ComponentActivity() {
                 speechStatusState.value = "بارگذاری موتور صدای فارسی داخلی ناموفق بود."
             }
         }
-        if (localAi.hasModelCopy()) {
-            aiPreparingState.value = true
-            aiStatusState.value = "مدل Gemma 3 روی گوشی موجود است؛ در حال بارگذاری مغز احسان…"
-            lifecycleScope.launch {
-                try {
-                    aiReadyState.value = localAi.loadIfPresent()
-                    aiStatusState.value = if (aiReadyState.value) {
-                        "هوش مصنوعی آفلاین آماده است؛ پاسخ‌ها روی همین گوشی ساخته می‌شوند."
-                    } else {
-                        "مدل داخل فایل نصب موجود است؛ دکمهٔ آماده‌سازی را بزن."
-                    }
-                } catch (error: Exception) {
-                    aiStatusState.value = error.message ?: "بارگذاری مدل آفلاین ناموفق بود."
-                } finally {
-                    aiPreparingState.value = false
-                }
-            }
-        }
-
-        fun prepareOfflineAi() {
-            if (aiPreparingState.value || aiReadyState.value) return
-            aiPreparingState.value = true
-            aiProgressState.value = 0f
-            aiStatusState.value = "در حال آماده‌سازی مغز آفلاین Gemma 3 داخل برنامه…"
-            lifecycleScope.launch {
-                try {
-                    localAi.prepareAndLoad { downloaded, total ->
-                        val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                        runOnUiThread {
-                            aiProgressState.value = fraction
-                            val percent = (fraction * 100f).toInt()
-                            aiStatusState.value = "آماده‌سازی مدل: " + percent + "٪"
-                        }
-                    }
-                    aiReadyState.value = true
-                    aiProgressState.value = 1f
-                    aiStatusState.value = "مغز احسان آماده است؛ گفت‌وگو به‌صورت محلی و بدون اینترنت یا API پردازش می‌شود."
-                } catch (error: Exception) {
-                    aiStatusState.value = error.message ?: "دریافت یا بارگذاری مدل انجام نشد."
-                } finally {
-                    aiPreparingState.value = false
-                }
-            }
-        }
-
         setContent {
             MaterialTheme(
                 colorScheme = if (isSystemInDarkTheme()) darkColorScheme(
@@ -163,12 +114,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 PersianAssistantScreen(
                     engine = engine,
-                    localAi = localAi,
-                    aiReady = aiReadyState.value,
                     aiStatus = aiStatusState.value,
-                    aiProgress = aiProgressState.value,
-                    aiPreparing = aiPreparingState.value,
-                    prepareOfflineAi = { prepareOfflineAi() },
                     speechReady = speechReadyState.value,
                     speechStatus = speechStatusState.value,
                     speaking = speechActiveState.value,
@@ -276,12 +222,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PersianAssistantScreen(
     engine: AssistantEngine,
-    localAi: LocalAiEngine,
-    aiReady: Boolean,
     aiStatus: String,
-    aiProgress: Float,
-    aiPreparing: Boolean,
-    prepareOfflineAi: () -> Unit,
     speechReady: Boolean,
     speechStatus: String,
     speaking: Boolean,
@@ -333,9 +274,7 @@ private fun PersianAssistantScreen(
         sendAssistantCommand(
             command = command,
             engine = engine,
-            localAi = localAi,
-            aiReady = aiReady,
-            messages = messages,
+             messages = messages,
             scope = scope,
             voiceEnabled = voiceEnabled,
             speak = speak,
@@ -417,7 +356,7 @@ private fun PersianAssistantScreen(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("احسان | دستیار فارسی", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("Gemma 3 1B · اجرای محلی · بدون API یا مجوز اینترنت", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("احسان · هستهٔ اختصاصی محلی · بدون API یا مجوز اینترنت", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
         }
@@ -425,37 +364,12 @@ private fun PersianAssistantScreen(
             AssistantOrb(isThinking = busy, isSpeaking = speaking)
         }
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (aiReady) "● موتور آفلاین آماده" else "○ موتور آفلاین آماده نیست", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 12.sp)
+            Text("● هستهٔ احسان آماده", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 12.sp)
         }
         Spacer(Modifier.height(6.dp))
         Text(when { busy -> "در حال پردازش آفلاین…"; speaking -> "در حال صحبت…"; else -> "آماده برای فرمان یا پرسش فارسی" },
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!aiReady) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    aiStatus,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (aiPreparing) {
-                    Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = aiProgress,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    Button(onClick = prepareOfflineAi, modifier = Modifier.fillMaxWidth()) {
-                        Text("آماده‌سازی مغز آفلاین احسان")
-                    }
-                }
-            }
-        }
         if (showControls) {
             Text(aiStatus, fontSize = 11.sp)
             Text(speechStatus, fontSize = 11.sp)
@@ -711,9 +625,7 @@ private fun AssistantOrb(isThinking: Boolean, isSpeaking: Boolean) {
 private fun sendAssistantCommand(
     command: String,
     engine: AssistantEngine,
-    localAi: LocalAiEngine,
-    aiReady: Boolean,
-    messages: MutableList<ChatMessage>,
+     messages: MutableList<ChatMessage>,
     scope: CoroutineScope,
     voiceEnabled: Boolean,
     speak: (String) -> Unit,
@@ -756,25 +668,7 @@ private fun sendAssistantCommand(
         return
     }
 
-    if (!aiReady) {
-        val response = "برای فعال‌شدن چت آفلاین، دکمهٔ آماده‌سازی مدل داخلی را بزن. مدل از بستهٔ برنامه روی گوشی کپی می‌شود و اینترنت لازم ندارد. فرمان‌های پشتیبانی‌شده بدون آماده‌سازی مدل هم کار می‌کنند."
-        messages.add(ChatMessage(response, false))
-        if (voiceEnabled) speak(response)
-        return
-    }
-
-    setBusy(true)
-    scope.launch {
-        val history = messages.map { message ->
-            (if (message.isUser) "user" else "assistant") to message.text
-        }
-        val response = try {
-            localAi.reply(history)
-        } catch (error: Exception) {
-            error.message ?: "پاسخ‌گویی آفلاین ناموفق بود. حافظهٔ آزاد گوشی و آماده‌بودن مدل را بررسی کن."
-        }
-        messages.add(ChatMessage(response, false))
-        setBusy(false)
-        if (voiceEnabled) speak(response)
-    }
+    val response = EhsanCore.respond(clean)
+    messages.add(ChatMessage(response, false))
+    if (voiceEnabled) speak(response)
 }
