@@ -23,6 +23,14 @@ class EhsanCoreTest {
         assertEquals("نتیجهٔ محاسبه: 14", EhsanCore.answer("حساب کن (۲+۳)×۴-۶"))
     }
 
+    @Test fun parsesSpokenPersianArithmetic() {
+        assertEquals("نتیجهٔ محاسبه: 4", EhsanCore.answer("دو به علاوه دو"))
+    }
+
+    @Test fun calculatesPercentOfNumber() {
+        assertEquals("نتیجه: 20", EhsanCore.answer("۲۵ درصد از ۸۰"))
+    }
+
     @Test
     fun reportsDivisionByZero() {
         assertEquals("محاسبه ممکن نیست؛ تقسیم بر صفر تعریف نشده است.", EhsanCore.answer("حاصل ۸÷۰"))
