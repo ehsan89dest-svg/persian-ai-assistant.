@@ -96,6 +96,8 @@ object EhsanCore {
             setOf("می توانی فکر کنی", "آیا هوش مصنوعی هستی") to "احسان یک سامانهٔ محلی مبتنی بر قواعد، محاسبات و فرمان‌هاست؛ دانش و استدلال آن محدود است و یک مدل زبانی عمومی نیست."
         )
         rules.firstOrNull { text in it.first }?.let { return it.second }
+        val suggestions = EhsanClarification.suggestions(raw)
+        if (suggestions.size == 1) return "منظورت این است: «${suggestions.first().aliases.first()}»؟ اگر بله، همان را بنویس تا پاسخ دقیق بدهم."
         return "این پرسش خارج از دانش فعلی احسان است و نمی‌خواهم پاسخ نادرست بسازم. می‌توانی پرسش را کوتاه‌تر کنی یا یکی از قابلیت‌های محلی و محاسبات را امتحان کنی."
     }
 
