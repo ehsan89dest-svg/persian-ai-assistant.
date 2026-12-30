@@ -13,6 +13,7 @@ object EhsanCore {
     private val greetings = setOf("سلام", "سلام احسان", "صبح بخیر", "عصر بخیر")
     fun answer(raw: String): String? {
         var text = PersianKnowledge.normalize(raw)
+        EhsanAdvanced.answer(raw)?.let { return it }
         EhsanReasoning.answer(raw)?.let { return it }
         if (text in greetings) return "سلام! من احسان هستم. چه کاری انجام بدهم؟"
         if (text in setOf("تو کیستی", "تو کی هستی", "نام تو چیست", "اسمت چیست")) return knowledge.getValue("احسان")
