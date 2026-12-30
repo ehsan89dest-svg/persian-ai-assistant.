@@ -635,19 +635,6 @@ private fun sendAssistantCommand(
     if (clean.isBlank()) return
     messages.add(ChatMessage(clean, true))
 
-    val normalized = clean.lowercase(Locale.forLanguageTag("fa")).trim().trimEnd('!', '！', '؟', '?', '.', ' ')
-    val quick = when (normalized) {
-        "سلام", "سلام خوبی", "سلام خوبی؟", "درود", "سلام چطوری", "صبح بخیر", "شب بخیر" -> "سلام! 😊 خوبی؟ چطور کمکت کنم؟"
-        "خوبی", "چطوری", "حالت چطوره" -> "ممنون، آماده‌ام کمکت کنم!"
-        "ممنون", "مرسی", "خیلی ممنون" -> "خواهش می‌کنم!"
-        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من احسان هستم؛ مغز آفلاین دستیار فارسی. می‌توانم پرسش‌ها را پاسخ بدهم و فرمان‌های مجاز گوشی را اجرا کنم."
-        else -> null
-    }
-    if (quick != null) {
-        messages.add(ChatMessage(quick, false))
-        if (voiceEnabled) speak(quick)
-        return
-    }
     val deterministicAnswer = EhsanCore.answer(clean)
     if (deterministicAnswer != null) {
         messages.add(ChatMessage(deterministicAnswer, false))
