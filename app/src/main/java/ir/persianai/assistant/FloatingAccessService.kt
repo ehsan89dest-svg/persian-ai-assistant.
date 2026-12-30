@@ -254,10 +254,10 @@ class FloatingAccessService : AccessibilityService() {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, message)
                 }
                 if (composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                    prefs.edit().clear().apply()
+                    prefs.edit().putString("stage", "confirm_send").apply()
                     Toast.makeText(
                         this,
-                        "پیش‌نویس در بله آماده شد؛ مخاطب و متن را بررسی کن و خودت ارسال کن.",
+                        "پیش‌نویس آماده شد. مخاطب و متن را بررسی کن؛ برای ارسال صوتی بگو: تأیید ارسال. برای لغو بگو: لغو پیام.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
