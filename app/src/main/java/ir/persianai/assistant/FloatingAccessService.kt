@@ -92,6 +92,7 @@ class FloatingAccessService : AccessibilityService() {
                 val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 recognizer?.startListening(intent)
             } catch (_: Exception) {
                 status.text = "سرویس گفتار در دسترس نیست."
@@ -110,20 +111,99 @@ class FloatingAccessService : AccessibilityService() {
     }
 
     private fun handleVisibleCommand(command: String): String {
-        val match = Regex("""(?:برو به|گفتگوی|گفت و گوی)\s+([^،]+)""").find(command)
+        val normalized = command.trim().replace("ي", "ی").replace("ك", "ک")
+        val prefs = getSharedPreferences("bale_messenger_agent", MODE_PRIVATE)
+        val pendingStage = prefs.getString("stage", "").orEmpty()
+
+        if (pendingStage == "confirm_send" &&
+            listOf("تأیید ارسال", "تایید ارسال", "ارسال کن", "بفرست", "تأیید می‌کنم").any { normalized.contains(it) }) {
+            return confirmPendingBaleSend()
+        }
+        if (pendingStage == "confirm_send" &&
+            listOf("لغو ارسال", "لغو پیام", "بیخیال", "بی خیال").any { normalized.contains(it) }) {
+            prefs.edit().clear().apply()
+            return "ارسال لغو شد؛ متن پیش‌نویس در بله باقی می‌ماند."
+        }
+
+        when {
+            listOf("برگرد عقب", "بازگشت", "صفحه قبل").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_BACK, "بازگشت انجام شد.")
+            listOf("صفحه اصلی", "برو خانه", "برو به خانه").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_HOME, "صفحه اصلی باز شد.")
+            listOf("برنامه های اخیر", "برنامه‌های اخیر", "برنامه های باز", "نمایش برنامه ها").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_RECENTS, "برنامه‌های اخیر نمایش داده شدند.")
+            listOf("اعلان ها", "اعلان‌ها", "نوار اعلان").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_NOTIFICATIONS, "پنل اعلان‌ها باز شد.")
+            listOf("تنظیمات سریع", "پنل سریع", "وای فای و بلوتوث").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "تنظیمات سریع باز شد.")
+            listOf("منوی پاور", "منوی خاموش کردن", "صفحه خاموش کردن", "خاموش یا راه اندازی مجدد").any { normalized.contains(it) } ->
+                return globalAction(GLOBAL_ACTION_POWER_DIALOG, "منوی پاور باز شد؛ خاموش‌کردن یا راه‌اندازی مجدد را خودت در منوی سیستم تأیید کن.")
+            normalized.contains("اسکرین شات") || normalized.contains("اسکرین‌شات") || normalized.contains("عکس از صفحه") ->
+                return globalAction(GLOBAL_ACTION_TAKE_SCREENSHOT, "درخواست عکس از صفحه به اندروید داده شد.")
+        }
+
+        val match = Regex("""(?:برو به|گفتگوی|گفت و گوی)\s+([^،]+)""").find(normalized)
         if (match != null) {
             val name = match.groupValues[1].substringBefore(" و ").trim()
             return if (openVisibleConversation(name)) {
-                "گفت‌وگو باز شد؛ ارسال پیام خودکار انجام نمی‌شود."
+                "گفت‌وگو باز شد؛ پیش از ارسال پیام، متن و مخاطب را بررسی کن."
             } else {
-                "گفت‌وگو در صفحه فعلی پیدا نشد."
+                "گفت‌وگو در صفحه فعلی پیدا نشد یا نام مخاطب دقیق نبود."
             }
         }
         return try {
-            AssistantEngine(this).execute(command)
+            AssistantEngine(this).execute(normalized)
         } catch (_: Exception) {
             "فرمان پشتیبانی نشد."
         }
+    }
+
+    private fun globalAction(action: Int, success: String): String =
+        if (performGlobalAction(action)) success else "این فرمان در صفحه فعلی توسط اندروید پشتیبانی نشد."
+
+    private fun confirmPendingBaleSend(): String {
+        val prefs = getSharedPreferences("bale_messenger_agent", MODE_PRIVATE)
+        val root = rootInActiveWindow ?: return "صفحه بله در دسترس نیست؛ گفت‌وگو را باز نگه دار و دوباره تأیید کن."
+        if (root.packageName?.toString() !in balePackages) {
+            return "برای جلوگیری از ارسال اشتباه، ابتدا گفت‌وگوی بله را روی صفحه باز کن."
+        }
+        val recipient = prefs.getString("recipient", "").orEmpty()
+        val message = prefs.getString("message", "").orEmpty()
+        if (recipient.isBlank() || message.isBlank()) {
+            prefs.edit().clear().apply()
+            return "اطلاعات پیش‌نویس ناقص بود و برای امنیت پاک شد."
+        }
+        if (findExactLabel(root, recipient) == null) {
+            return "نام مخاطب روی نوار گفت‌وگوی فعلی تأیید نشد؛ ارسال انجام نشد."
+        }
+        val composer = findComposer(root) ?: return "کادر پیام پیدا نشد؛ ارسال انجام نشد."
+        if (normalizeVisible(composer.text) != normalizeVisible(message)) {
+            return "متن داخل کادر با پیش‌نویس یکی نیست؛ ارسال انجام نشد."
+        }
+        val sendLabels = setOf("ارسال", "فرستادن", "send", "send message")
+        val sendNode = findLabelInTree(root, sendLabels) ?: return "دکمه ارسال قابل شناسایی نبود؛ خودت پیام را بررسی کن."
+        val clickable = clickableAncestor(sendNode) ?: return "دکمه ارسال قابل کلیک نبود."
+        return if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            prefs.edit().clear().apply()
+            "درخواست ارسال به بله داده شد. نتیجه نهایی را در گفت‌وگو بررسی کن."
+        } else {
+            "اندروید کلیک روی ارسال را نپذیرفت؛ پیام ارسال نشد."
+        }
+    }
+
+    private fun findLabelInTree(root: AccessibilityNodeInfo, labels: Set<String>): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val text = normalizeVisible(node.text).lowercase()
+            val description = normalizeVisible(node.contentDescription).lowercase()
+            if (text in labels || description in labels) return node
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { queue.add(it) }
+            }
+        }
+        return null
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
