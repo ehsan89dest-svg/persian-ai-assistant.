@@ -141,7 +141,7 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 app/build/outputs/apk/debug/app-debug.apk
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
-          grep -q "package: name='ir.persianai.assistant.ultra'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "package: name='ir.persianai.assistant.ehsan'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "versionCode='70'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "versionName='7.0.0'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
