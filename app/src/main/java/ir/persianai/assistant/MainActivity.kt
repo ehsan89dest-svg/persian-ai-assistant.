@@ -317,6 +317,7 @@ private fun PersianAssistantScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "فرمان یا پرسش فارسی را بگو")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         try {
             voiceLauncher.launch(intent)
@@ -353,7 +354,7 @@ private fun PersianAssistantScreen(
         AlertDialog(
             onDismissRequest = { showSetup = false },
             title = { Text("راه‌اندازی دستیار فارسی") },
-            text = { Text("برای فرمان صوتی، اجازه میکروفون لازم است. برای کنترل برنامه‌ها، سرویس دسترس‌پذیری را خودت فعال کن. صدای فارسی و انتخاب دستیار پیش‌فرض نیز از تنظیمات اندروید انجام می‌شود. هیچ مجوزی بدون تأیید تو فعال نمی‌شود.") },
+            text = { Text("برای فرمان صوتی، اجازه میکروفون لازم است. با فعال‌کردن دسترس‌پذیری، دکمه شناور روی برنامه‌ها می‌آید و هنگام اجرای فرمان، محتوای پنجره فعلی را می‌خواند تا مخاطب یا کنترل موردنظر را پیدا کند. این داده به سرور فرستاده نمی‌شود. ارسال پیام فقط پس از تأیید صریح تو انجام می‌شود. صدای فارسی نیز روی گوشی تولید می‌شود.") },
             confirmButton = {
                 TextButton(onClick = {
                     context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
@@ -529,7 +530,7 @@ private fun PersianAssistantScreen(
             }
         ) { Text("فعال‌سازی کنترل برنامه‌ها و بله") }
         Text(
-            "برای آماده‌سازی پیام در بله، سرویس دستیار را خودت در تنظیمات دسترس‌پذیری فعال کن. ارسال پیام خودکار نیست.",
+            "برای استفاده از کنترل بین‌برنامه‌ای، دسترس‌پذیری را آگاهانه فعال کن. پیام ابتدا پیش‌نویس می‌شود؛ با فرمان صوتی «تأیید ارسال» ارسال را تأیید می‌کنی.",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
