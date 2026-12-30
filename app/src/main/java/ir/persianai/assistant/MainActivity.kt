@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private val audioPlayer = SimpleAudioPlayer()
     private val cancelSpeech = AtomicBoolean(false)
     private var speechJob: Job? = null
+    private var speechGeneration = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
         }
         stopPersianSpeech()
         cancelSpeech.set(false)
+        val generation = ++speechGeneration
         speechActiveState.value = true
         speechJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -199,12 +201,13 @@ class MainActivity : ComponentActivity() {
                     android.widget.Toast.makeText(this@MainActivity, "تولید یا پخش صدای فارسی انجام نشد.", android.widget.Toast.LENGTH_LONG).show()
                 }
             } finally {
-                withContext(Dispatchers.Main) { speechActiveState.value = false }
+                withContext(Dispatchers.Main) { if (speechGeneration == generation) speechActiveState.value = false }
             }
         }
     }
 
     private fun stopPersianSpeech() {
+        speechGeneration++
         cancelSpeech.set(true)
         speechActiveState.value = false
         speechJob?.cancel()
@@ -365,7 +368,7 @@ private fun PersianAssistantScreen(
         Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
             AssistantOrb(isThinking = busy, isSpeaking = speaking)
         }
-        Text(when { busy -> "در حال فکر کردن…"; speaking -> "در حال صحبت…"; else -> "چطور می‌تونم کمکت کنم؟" },
+        Text(when { busy -> "در حال پردازش آفلاین…"; speaking -> "در حال صحبت…"; else -> "آماده برای فرمان یا پرسش فارسی" },
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!aiReady) {
@@ -396,6 +399,7 @@ private fun PersianAssistantScreen(
         if (showControls) {
             Text(aiStatus, fontSize = 11.sp)
             Text(speechStatus, fontSize = 11.sp)
+            Text("چت: آفلاین · جست‌وجوی وب: نیازمند اینترنت · ارسال پیام: تأیید کاربر", fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("پاسخ صوتی", fontSize = 13.sp)
                 Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
@@ -685,7 +689,7 @@ private fun sendAssistantCommand(
     }
 
     if (!aiReady) {
-        val response = "برای فعال‌شدن چت هوشمند رایگان و آفلاین، یک‌بار مدل حدود ۴۲۹ مگابایتی را از دکمهٔ آماده‌سازی دریافت کن. فرمان‌های پشتیبانی‌شدهٔ گوشی بدون دانلود مدل هم کار می‌کنند."
+        val response = "برای فعال‌شدن چت آفلاین، دکمهٔ آماده‌سازی مدل داخلی را بزن. مدل از بستهٔ برنامه روی گوشی کپی می‌شود و اینترنت لازم ندارد. فرمان‌های پشتیبانی‌شده بدون آماده‌سازی مدل هم کار می‌کنند."
         messages.add(ChatMessage(response, false))
         if (voiceEnabled) speak(response)
         return
