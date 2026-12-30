@@ -1,6 +1,7 @@
 package ir.persianai.assistant
 
 import android.content.Context
+import android.app.ActivityManager
 import com.tensai.llamakt.ChatMessage as LlamaChatMessage
 import com.tensai.llamakt.LlamaEngine
 import com.tensai.llamakt.SamplingParams
@@ -142,13 +143,18 @@ class LocalAiEngine(context: Context) {
 
     private fun loadRuntime() {
         if (runtime != null) return
+        val memory = ActivityManager.MemoryInfo()
+        (appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        if (memory.lowMemory || memory.availMem < 350_000_000L) {
+            throw IOException("حافظه RAM آزاد کافی نیست. برنامه‌های دیگر را ببند و دوباره تلاش کن.")
+        }
         val candidate = LlamaEngine()
         try {
             candidate.load(
                 path = modelFile.absolutePath,
                 nGpuLayers = 0,
                 nCtx = 2048,
-                nThreads = minOf(Runtime.getRuntime().availableProcessors(), 4).coerceAtLeast(1),
+                nThreads = minOf(Runtime.getRuntime().availableProcessors(), 3).coerceAtLeast(1),
                 kvCacheType = "q8_0",
                 nBatch = 512,
                 nUbatch = 128
