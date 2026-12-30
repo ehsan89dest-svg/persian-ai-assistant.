@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         val engine = AssistantEngine(this)
         val localAi = LocalAiEngine(this)
         val aiReadyState = mutableStateOf(false)
-        val aiStatusState = mutableStateOf("موتور هوش مصنوعی رایگان داخل برنامه قرار دارد و برای آماده‌سازی اولیه کپی می‌شود.")
+        val aiStatusState = mutableStateOf("مغز آفلاین احسان (Gemma 3 1B) داخل بستهٔ نصب است و برای اجرای نخست آماده می‌شود.")
         val aiProgressState = mutableStateOf(0f)
         val aiPreparingState = mutableStateOf(false)
         speechEngine = TinyAvaEngine.getInstance(this)
@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         }
         if (localAi.hasModelCopy()) {
             aiPreparingState.value = true
-            aiStatusState.value = "مدل روی گوشی موجود است؛ در حال بارگذاری موتور هوش مصنوعی…"
+            aiStatusState.value = "مدل Gemma 3 روی گوشی موجود است؛ در حال بارگذاری مغز احسان…"
             lifecycleScope.launch {
                 try {
                     aiReadyState.value = localAi.loadIfPresent()
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
             if (aiPreparingState.value || aiReadyState.value) return
             aiPreparingState.value = true
             aiProgressState.value = 0f
-            aiStatusState.value = "در حال آماده‌سازی مدل آفلاین داخل برنامه…"
+            aiStatusState.value = "در حال آماده‌سازی مغز آفلاین Gemma 3 داخل برنامه…"
             lifecycleScope.launch {
                 try {
                     localAi.prepareAndLoad { downloaded, total ->
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
                     }
                     aiReadyState.value = true
                     aiProgressState.value = 1f
-                    aiStatusState.value = "موتور هوش مصنوعی روی گوشی آماده است؛ پرسش‌ها بدون اینترنت و API پردازش می‌شوند."
+                    aiStatusState.value = "مغز احسان آماده است؛ گفت‌وگو به‌صورت محلی و بدون اینترنت یا API پردازش می‌شود."
                 } catch (error: Exception) {
                     aiStatusState.value = error.message ?: "دریافت یا بارگذاری مدل انجام نشد."
                 } finally {
@@ -252,7 +252,7 @@ private fun PersianAssistantScreen(
         context.getSharedPreferences("assistant_chat", android.content.Context.MODE_PRIVATE)
     }
     val welcomeMessage = ChatMessage(
-        "سلام! من دستیار هوشمند فارسی‌ات هستم. پرسش‌ها را با یک مدل هوش مصنوعی روی خود گوشی پاسخ می‌دهم و فرمان‌های گوشی را فقط با اجازهٔ تو اجرا می‌کنم.",
+        "سلام! من احسان هستم؛ دستیار فارسی آفلاین تو. گفت‌وگو روی همین گوشی انجام می‌شود و برای فرمان‌های حساس، اجازه و تأیید تو لازم است.",
         false
     )
     val messages = remember {
@@ -354,7 +354,7 @@ private fun PersianAssistantScreen(
         AlertDialog(
             onDismissRequest = { showSetup = false },
             title = { Text("راه‌اندازی دستیار فارسی") },
-            text = { Text("برای فرمان صوتی، اجازه میکروفون لازم است. با فعال‌کردن دسترس‌پذیری، دکمه شناور روی برنامه‌ها می‌آید و هنگام اجرای فرمان، محتوای پنجره فعلی را می‌خواند تا مخاطب یا کنترل موردنظر را پیدا کند. این داده به سرور فرستاده نمی‌شود. ارسال پیام فقط پس از تأیید صریح تو انجام می‌شود. صدای فارسی نیز روی گوشی تولید می‌شود.") },
+            text = { Text("برای فرمان صوتی، اجازهٔ میکروفون لازم است. با فعال‌کردن دسترس‌پذیری، کنترل بین‌برنامه‌ای روی گوشی فعال می‌شود. محتوای پنجره برای اجرای فرمان در خود گوشی پردازش می‌شود و به سرور دستیار فرستاده نمی‌شود. پیام‌ها پیش‌نویس می‌شوند و ارسال به تأیید صریح تو نیاز دارد. صدای پاسخ فارسی درون برنامه تولید می‌شود؛ تبدیل گفتار به متن به سرویس تشخیص گفتار گوشی وابسته است و ترجیح آفلاین آن تضمین آفلاین‌بودن نیست.") },
             confirmButton = {
                 TextButton(onClick = {
                     context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
@@ -372,8 +372,8 @@ private fun PersianAssistantScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("دستیار فارسی", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("مغز محلی · بدون API", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("احسان | دستیار فارسی", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                Text("Gemma 3 1B · مغز محلی احسان · بدون API", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
         }
@@ -407,7 +407,7 @@ private fun PersianAssistantScreen(
                 } else {
                     Spacer(Modifier.height(6.dp))
                     Button(onClick = prepareOfflineAi, modifier = Modifier.fillMaxWidth()) {
-                        Text("آماده‌سازی هوش مصنوعی داخلی")
+                        Text("آماده‌سازی مغز آفلاین احسان")
                     }
                 }
             }
@@ -415,7 +415,7 @@ private fun PersianAssistantScreen(
         if (showControls) {
             Text(aiStatus, fontSize = 11.sp)
             Text(speechStatus, fontSize = 11.sp)
-            Text("چت: آفلاین · جست‌وجوی وب: نیازمند اینترنت · ارسال پیام: تأیید کاربر", fontSize = 11.sp)
+            Text("مغز گفت‌وگو و صدای خروجی: آفلاین · جست‌وجوی وب: اینترنت‌دار · ورودی گفتار: سرویس گوشی با ترجیح آفلاین · پیام: تأیید کاربر", fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("پاسخ صوتی", fontSize = 13.sp)
                 Switch(checked = voiceEnabled, onCheckedChange = { voiceEnabled = it })
@@ -683,7 +683,7 @@ private fun sendAssistantCommand(
         "سلام", "سلام خوبی", "سلام خوبی؟", "درود", "سلام چطوری", "صبح بخیر", "شب بخیر" -> "سلام! 😊 خوبی؟ چطور کمکت کنم؟"
         "خوبی", "چطوری", "حالت چطوره" -> "ممنون، آماده‌ام کمکت کنم!"
         "ممنون", "مرسی", "خیلی ممنون" -> "خواهش می‌کنم!"
-        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من دستیار هوشمند فارسی‌ام؛ می‌توانم فرمان‌های گوشی را اجرا کنم و به پرسش‌ها پاسخ بدهم."
+        "تو کی هستی", "تو چی هستی", "اسمت چیه" -> "من احسان هستم؛ مغز آفلاین دستیار فارسی. می‌توانم پرسش‌ها را پاسخ بدهم و فرمان‌های مجاز گوشی را اجرا کنم."
         else -> null
     }
     if (quick != null) {
