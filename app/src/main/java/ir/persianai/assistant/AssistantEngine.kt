@@ -427,6 +427,16 @@ class AssistantEngine(private val context: Context) {
         return message
     }
 
+    private fun isPowerMenuCommand(text: String): Boolean {
+        return listOf(
+            "منوی پاور", "منوی خاموش کردن",
+            "خاموش کردن گوشی", "خاموش کردن تلفن",
+            "گوشی را خاموش کن", "گوشی رو خاموش کن", "گوشی خاموش کن",
+            "تلفن را خاموش کن", "تلفن رو خاموش کن", "تلفن خاموش کن",
+            "ریستارت", "راه اندازی مجدد", "راه‌اندازی مجدد", "restart", "power off"
+        ).any { text.contains(it) }
+    }
+
     private fun isConnectivitySettingsCommand(text: String): Boolean {
         val asksWifi = listOf("وای فای", "وای‌فای", "wifi", "wi-fi").any { text.contains(it) }
         val asksBluetooth = listOf("بلوتوث", "bluetooth").any { text.contains(it) }
@@ -517,8 +527,8 @@ class AssistantEngine(private val context: Context) {
         if (listOf("برگرد عقب", "بازگشت", "صفحه قبل", "صفحه اصلی", "برو خانه",
                 "برنامه های اخیر", "برنامه‌های اخیر", "نوار اعلان", "اعلان‌ها",
                 "تنظیمات سریع", "پنل سریع", "منوی پاور", "منوی خاموش کردن",
-                "خاموش کن", "ریستارت", "راه اندازی مجدد", "اسکرین شات", "اسکرین‌شات",
-                "عکس از صفحه").any { text.contains(it) }) return true
+                "اسکرین شات", "اسکرین‌شات", "عکس از صفحه").any { text.contains(it) }) return true
+        if (isPowerMenuCommand(text)) return true
         if (compoundSteps(text).size > 1 && compoundSteps(text).any(::isSafeCompoundStep)) return true
         return when {
             isBaleMessageCommand(text) -> true
@@ -611,7 +621,7 @@ class AssistantEngine(private val context: Context) {
                 listOf("تنظیمات سریع", "پنل سریع", "وای فای و بلوتوث").any { text.contains(it) } ->
                     accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, "تنظیمات سریع باز شد.")
 
-                listOf("منوی پاور", "منوی خاموش کردن", "خاموش کن", "ریستارت", "راه اندازی مجدد").any { text.contains(it) } ->
+                isPowerMenuCommand(text) ->
                     accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "منوی پاور باز شد؛ گزینهٔ موردنظر را خودت تأیید کن.")
 
                 text.contains("اسکرین شات") || text.contains("اسکرین‌شات") || text.contains("عکس از صفحه") ->
@@ -697,7 +707,7 @@ class AssistantEngine(private val context: Context) {
                 text.contains("چه کار") || text.contains("راهنما") || text.contains("کمک") ->
                     "می‌توانم تماس را در شماره‌گیر آماده کنم، پیام را در برنامه پیامک باز کنم، چراغ‌قوه و صدای رسانه را کنترل کنم، برنامه‌ها را باز کنم، زنگ و تایمر تنظیم کنم، رویداد تقویم بسازم، وب را جستجو کنم و با مجوز تو صفحه را قفل کنم."
 
-                text.contains("خاموش کن") || text.contains("ریستارت") || text.contains("راه اندازی مجدد") ->
+                isPowerMenuCommand(text) ->
                     accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "منوی پاور باز شد؛ خاموش‌کردن یا راه‌اندازی مجدد را خودت تأیید کن.")
 
                 else ->
