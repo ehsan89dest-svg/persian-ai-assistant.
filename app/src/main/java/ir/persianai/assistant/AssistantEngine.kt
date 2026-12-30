@@ -395,7 +395,7 @@ class AssistantEngine(private val context: Context) {
             command.contains("عصر") -> "عصر"
             else -> return "نام نماز را مشخص کن؛ مثلاً: «یادآور اذان صبح ساعت ۵:۲۰ را هر روز تنظیم کن»."
         }
-        val time = Regex("""(?:ساعت\\s*)?(\\d{1,2})(?:[:：](\\d{1,2}))?""").find(command)
+        val time = Regex("""(?:ساعت\s*)?(\d{1,2})(?:[:：](\d{1,2}))?""").find(command)
             ?: return "برای ساخت یادآور اذان $prayer، ساعت را هم بگو؛ مثلاً ۵:۲۰. زمان شرعی شهر به‌صورت خودکار محاسبه نمی‌شود."
         val hour = time.groupValues[1].toIntOrNull() ?: return "ساعت معتبر نیست."
         val minute = time.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
