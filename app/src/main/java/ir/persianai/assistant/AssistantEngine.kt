@@ -481,9 +481,22 @@ class AssistantEngine(private val context: Context) {
         return results.joinToString("\\n")
     }
 
+    private fun accessibilityAction(action: Int, success: String): String {
+        return when (FloatingAccessService.performAssistantGlobalAction(action)) {
+            true -> success
+            false -> "اندروید اجرای این فرمان را در صفحه فعلی نپذیرفت."
+            null -> "برای اجرای این فرمان، دکمه شناور دستیار و دسترس‌پذیری باید فعال باشند."
+        }
+    }
+
     fun handlesLocally(command: String): Boolean {
         val text = normalize(command)
         if (text.isBlank()) return false
+        if (listOf("برگرد عقب", "بازگشت", "صفحه قبل", "صفحه اصلی", "برو خانه",
+                "برنامه های اخیر", "برنامه‌های اخیر", "نوار اعلان", "اعلان‌ها",
+                "تنظیمات سریع", "پنل سریع", "منوی پاور", "منوی خاموش کردن",
+                "خاموش کن", "ریستارت", "راه اندازی مجدد", "اسکرین شات", "اسکرین‌شات",
+                "عکس از صفحه").any { text.contains(it) }) return true
         if (compoundSteps(text).size > 1 && compoundSteps(text).any(::isSafeCompoundStep)) return true
         return when {
             isBaleMessageCommand(text) -> true
@@ -560,6 +573,27 @@ class AssistantEngine(private val context: Context) {
 
         return try {
             when {
+                listOf("برگرد عقب", "بازگشت", "صفحه قبل").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK, "بازگشت انجام شد.")
+
+                listOf("صفحه اصلی", "برو خانه", "برو به خانه").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME, "صفحه اصلی باز شد.")
+
+                listOf("برنامه های اخیر", "برنامه‌های اخیر", "برنامه های باز").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS, "برنامه‌های اخیر باز شدند.")
+
+                listOf("اعلان ها", "اعلان‌ها", "نوار اعلان").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "پنل اعلان‌ها باز شد.")
+
+                listOf("تنظیمات سریع", "پنل سریع", "وای فای و بلوتوث").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, "تنظیمات سریع باز شد.")
+
+                listOf("منوی پاور", "منوی خاموش کردن", "خاموش کن", "ریستارت", "راه اندازی مجدد").any { text.contains(it) } ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "منوی پاور باز شد؛ گزینهٔ موردنظر را خودت تأیید کن.")
+
+                text.contains("اسکرین شات") || text.contains("اسکرین‌شات") || text.contains("عکس از صفحه") ->
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, "درخواست ثبت تصویر صفحه به اندروید داده شد.")
+
                 isBaleMessageCommand(text) ->
                     sendBaleMessage(text)
 
@@ -638,7 +672,7 @@ class AssistantEngine(private val context: Context) {
                     "می‌توانم تماس را در شماره‌گیر آماده کنم، پیام را در برنامه پیامک باز کنم، چراغ‌قوه و صدای رسانه را کنترل کنم، برنامه‌ها را باز کنم، زنگ و تایمر تنظیم کنم، رویداد تقویم بسازم، وب را جستجو کنم و با مجوز تو صفحه را قفل کنم."
 
                 text.contains("خاموش کن") || text.contains("ریستارت") || text.contains("راه اندازی مجدد") ->
-                    "اندروید به برنامه عادی اجازه خاموش‌کردن یا راه‌اندازی مجدد مستقیم گوشی را نمی‌دهد. از منوی پاور دستگاه استفاده کن."
+                    accessibilityAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "منوی پاور باز شد؛ خاموش‌کردن یا راه‌اندازی مجدد را خودت تأیید کن.")
 
                 else ->
                     "این درخواست هنوز به سرویس گفت‌وگوی هوش مصنوعی متصل نیست. فرمان‌های گوشی را می‌توانم اجرا کنم؛ برای پاسخ آزاد به سؤال‌ها باید سرویس هوش مصنوعی امن به برنامه متصل شود."
