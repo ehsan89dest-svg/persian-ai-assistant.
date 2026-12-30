@@ -4,7 +4,7 @@ package ir.persianai.assistant
 internal object PersianSemantic {
     internal data class Result(val id: String, val response: String, val method: String)
     private val concepts = mapOf(
-        "geo.tehran" to listOf("تهران"), "geo.caspian" to listOf("دریای خزر","خزر"),
+        "geo.tehran" to listOf("تهران","پایتخت ایران"), "geo.caspian" to listOf("دریای خزر","خزر"),
         "science.sky" to listOf("آسمان"), "science.boil" to listOf("جوش آب","جوشیدن آب","جوشش آب"),
         "science.freeze" to listOf("انجماد آب","یخ زدن آب"), "science.photosynthesis" to listOf("فتوسنتز","غذاسازی گیاهان"),
         "science.gravity" to listOf("گرانش","جاذبه"), "math.prime" to listOf("عدد اول"),
