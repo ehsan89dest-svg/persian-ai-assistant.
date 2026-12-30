@@ -97,7 +97,7 @@ object EhsanCore {
         )
         rules.firstOrNull { text in it.first }?.let { return it.second }
         val suggestions = EhsanClarification.suggestions(raw)
-        if (suggestions.size == 1) return "منظورت این است: «${suggestions.first().aliases.first()}»؟ اگر بله، همان را بنویس تا پاسخ دقیق بدهم."
+        if (suggestions.size == 1) return "منظورت این است: «${suggestions.first().aliases.sortedWith(compareBy<String> { it.length }.thenBy { it }).first()}»؟ اگر بله، همان را بنویس تا پاسخ دقیق بدهم."
         return "این پرسش خارج از دانش فعلی احسان است و نمی‌خواهم پاسخ نادرست بسازم. می‌توانی پرسش را کوتاه‌تر کنی یا یکی از قابلیت‌های محلی و محاسبات را امتحان کنی."
     }
 
