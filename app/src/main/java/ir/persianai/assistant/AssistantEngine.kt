@@ -23,6 +23,11 @@ import android.provider.Settings
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
+import java.util.Calendar
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
 import java.util.Locale
 
 class AssistantEngine(private val context: Context) {
@@ -381,6 +386,69 @@ class AssistantEngine(private val context: Context) {
         return "صفحه تایمر باز شد؛ شروع آن را تأیید کن."
     }
 
+    private fun prayerReminder(command: String): String {
+        val prayer = when {
+            command.contains("صبح") -> "صبح"
+            command.contains("ظهر") -> "ظهر"
+            command.contains("مغرب") -> "مغرب"
+            command.contains("عشا") || command.contains("عشاء") -> "عشاء"
+            command.contains("عصر") -> "عصر"
+            else -> return "نام نماز را مشخص کن؛ مثلاً: «یادآور اذان صبح ساعت ۵:۲۰ را هر روز تنظیم کن»."
+        }
+        val time = Regex("""(?:ساعت\\s*)?(\\d{1,2})(?:[:：](\\d{1,2}))?""").find(command)
+            ?: return "برای ساخت یادآور اذان $prayer، ساعت را هم بگو؛ مثلاً ۵:۲۰. زمان شرعی شهر به‌صورت خودکار محاسبه نمی‌شود."
+        val hour = time.groupValues[1].toIntOrNull() ?: return "ساعت معتبر نیست."
+        val minute = time.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        if (hour !in 0..23 || minute !in 0..59) return "زمان واردشده معتبر نیست."
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour)
+            putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            putExtra(AlarmClock.EXTRA_MESSAGE, "یادآور اذان $prayer")
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            if (command.contains("هر روز") || command.contains("روزانه")) {
+                putIntegerArrayListExtra(
+                    AlarmClock.EXTRA_DAYS,
+                    arrayListOf(
+                        Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+                        Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY,
+                        Calendar.SATURDAY
+                    )
+                )
+            }
+        }
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val repeat = if (command.contains("هر روز") || command.contains("روزانه")) " تکرار روزانه" else ""
+            "یادآور اذان $prayer برای $hour:${minute.toString().padStart(2, '0')} باز شد$repeat؛ ثبت نهایی را در برنامه ساعت تأیید کن."
+        } catch (_: Exception) {
+            "برنامه ساعت برای ساخت یادآور در دسترس نیست."
+        }
+    }
+
+    private fun listInstalledApps(): String {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val names = context.packageManager.queryIntentActivities(query, 0)
+            .map { it.loadLabel(context.packageManager).toString().trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+            .take(30)
+        return if (names.isEmpty()) "فهرست برنامه‌های قابل اجرا در دسترس نیست."
+        else "برنامه‌های قابل اجرا روی گوشی (تا ۳۰ مورد):\\n" + names.joinToString("، ")
+    }
+
+    private fun deviceStatus(): String {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+        val stats = StatFs(Environment.getDataDirectory().absolutePath)
+        val freeMb = stats.availableBytes / (1024L * 1024L)
+        val totalMb = stats.totalBytes / (1024L * 1024L)
+        val batteryText = if (percent >= 0) "$percent٪" else "نامشخص"
+        return "وضعیت دستگاه: مدل ${android.os.Build.MODEL}، اندروید ${android.os.Build.VERSION.RELEASE}، باتری $batteryText، فضای آزاد حافظه داخلی حدود $freeMb مگابایت از $totalMb مگابایت."
+    }
+
     private fun addCalendarEvent(command: String): String {
         val timeMatch = Regex("(\\d{1,2})[:：](\\d{2})").find(command)
             ?: return "زمان رویداد را هم به شکل ساعت و دقیقه بگو؛ مثلاً ۱۴:۳۰."
@@ -553,6 +621,9 @@ class AssistantEngine(private val context: Context) {
             listOf("زنگ بزن", "تماس بگیر", "تماس بده").any { text.contains(it) } -> true
             (text.contains("چراغ") || text.contains("فلش") || text.contains("چراغ قوه")) && (text.contains("روشن") || text.contains("خاموش")) -> true
             text.contains("صدا") && listOf("زیاد", "افزایش", "بلند", "کم", "کاهش", "پایین").any { text.contains(it) } -> true
+            text.contains("اذان") || text.contains("اوقات شرعی") -> true
+            text.contains("برنامه های نصب شده") || text.contains("برنامه‌های نصب‌شده") || text.contains("چه برنامه هایی دارم") -> true
+            text.contains("باتری") || text.contains("حافظه خالی") -> true
             text.contains("تایمر") -> true
             text == "راهنما" || text == "کمک" || text.contains("چه کار") -> true
             text.contains("آلارم") || text.contains("بیدارم کن") || (text.contains("زنگ") && listOf("صبح", "فردا", "ساعت").any { text.contains(it) }) -> true
@@ -664,6 +735,17 @@ class AssistantEngine(private val context: Context) {
 
                 text.contains("صدا") && listOf("کم", "کاهش", "پایین").any { text.contains(it) } ->
                     changeVolume(AudioManager.ADJUST_LOWER)
+
+                text.contains("اذان") -> prayerReminder(text)
+
+                text.contains("اوقات شرعی") ->
+                    "برای محاسبهٔ دقیق اوقات شرعی، مختصات یا شهر و روش محاسبه لازم است؛ در این نسخه می‌توانم با ساعت اعلام‌شده یادآور اذان بسازم."
+
+                text.contains("برنامه های نصب شده") || text.contains("برنامه‌های نصب‌شده") || text.contains("چه برنامه هایی دارم") ->
+                    listInstalledApps()
+
+                text.contains("باتری") || text.contains("حافظه خالی") ->
+                    deviceStatus()
 
                 text.contains("تایمر") ->
                     timer(text)
