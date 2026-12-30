@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         val engine = AssistantEngine(this)
         val localAi = LocalAiEngine(this)
         val aiReadyState = mutableStateOf(false)
-        val aiStatusState = mutableStateOf("مغز آفلاین احسان (Gemma 3 1B) داخل بستهٔ نصب است و برای اجرای نخست آماده می‌شود.")
+        val aiStatusState = mutableStateOf("Gemma 3 1B داخل بستهٔ نزدیک ۱ گیگابایتی است؛ پس از نصب برای کپی مدل حدود ۸۵۰ مگابایت فضای خالی لازم است.")
         val aiProgressState = mutableStateOf(0f)
         val aiPreparingState = mutableStateOf(false)
         speechEngine = TinyAvaEngine.getInstance(this)
@@ -176,6 +176,50 @@ class MainActivity : ComponentActivity() {
                     stopSpeaking = { stopPersianSpeech() }
                 )
             }
+        }
+        requestPermissionFromIntent(intent)
+    }
+
+    companion object {
+        const val EXTRA_RUNTIME_PERMISSION = "ir.persianai.assistant.extra.RUNTIME_PERMISSION"
+        private const val REQUEST_RUNTIME_PERMISSION = 7401
+    }
+
+    private fun requestPermissionFromIntent(source: Intent?) {
+        val permission = source?.getStringExtra(EXTRA_RUNTIME_PERMISSION) ?: return
+        source.removeExtra(EXTRA_RUNTIME_PERMISSION)
+        val allowed = setOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.RECORD_AUDIO
+        )
+        if (permission !in allowed) return
+        window.decorView.post {
+            if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                android.widget.Toast.makeText(this, "مجوز لازم از قبل فعال است؛ فرمان را دوباره بگو.", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                requestPermissions(arrayOf(permission), REQUEST_RUNTIME_PERMISSION)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        requestPermissionFromIntent(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_RUNTIME_PERMISSION) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            val message = if (granted) "مجوز فعال شد؛ فرمان قبلی را دوباره بگو." else "مجوز داده نشد؛ این فرمان بدون آن اجرا نمی‌شود."
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -354,7 +398,7 @@ private fun PersianAssistantScreen(
         AlertDialog(
             onDismissRequest = { showSetup = false },
             title = { Text("راه‌اندازی دستیار فارسی") },
-            text = { Text("برای فرمان صوتی، اجازهٔ میکروفون لازم است. با فعال‌کردن دسترس‌پذیری، کنترل بین‌برنامه‌ای روی گوشی فعال می‌شود. محتوای پنجره برای اجرای فرمان در خود گوشی پردازش می‌شود و به سرور دستیار فرستاده نمی‌شود. پیام‌ها پیش‌نویس می‌شوند و ارسال به تأیید صریح تو نیاز دارد. صدای پاسخ فارسی درون برنامه تولید می‌شود؛ تبدیل گفتار به متن به سرویس تشخیص گفتار گوشی وابسته است و ترجیح آفلاین آن تضمین آفلاین‌بودن نیست.") },
+            text = { Text("بستهٔ نصب نزدیک ۱ گیگابایت است و پس از نصب برای کپی مدل داخلی حدود ۸۵۰ مگابایت فضای خالی دیگر لازم می‌شود. برای فرمان صوتی اجازهٔ میکروفون لازم است. با فعال‌کردن دسترس‌پذیری، کنترل بین‌برنامه‌ای اختیاری می‌شود. پردازش چت روی گوشی انجام می‌شود و برنامه مجوز اینترنت ندارد. پیام‌ها ابتدا پیش‌نویس می‌شوند و ارسال فقط با عبارت دقیق «تأیید ارسال» و بررسی گیرنده و متن انجام می‌شود. صدای پاسخ فارسی کاملاً داخلی است؛ تشخیص گفتار ورودی به سرویس گوشی وابسته است و گزینهٔ ترجیح آفلاین، آفلاین‌بودن آن را تضمین نمی‌کند.") },
             confirmButton = {
                 TextButton(onClick = {
                     context.getSharedPreferences("assistant_setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
@@ -373,7 +417,7 @@ private fun PersianAssistantScreen(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("احسان | دستیار فارسی", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("Gemma 3 1B · مغز محلی احسان · بدون API", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Gemma 3 1B · اجرای محلی · بدون API یا مجوز اینترنت", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { showControls = !showControls }) { Text("تنظیمات") }
         }
@@ -465,6 +509,7 @@ private fun PersianAssistantScreen(
             value = input,
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth(),
+            label = { Text("پرسش یا فرمان") },
             placeholder = { Text("هر چیزی می‌خواهی بپرس یا فرمان بده…") },
             enabled = !busy,
             minLines = 1,

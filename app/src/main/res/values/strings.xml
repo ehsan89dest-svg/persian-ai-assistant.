@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">دستیار فارسی Ultra</string>
+    <string name="app_name">احسان | دستیار فارسی</string>
     <string name="device_admin_description">این مجوز فقط برای اجرای فرمان قفل صفحه استفاده می‌شود.</string>
 <string name="floating_accessibility_description">با اجازه کاربر، دستیار می‌تواند محتوای پنجره فعال را فقط برای اجرای فرمانی که کاربر می‌گوید بخواند. پردازش محلی است؛ ارسال پیام فقط پس از تأیید صریح کاربر انجام می‌شود.</string></resources>

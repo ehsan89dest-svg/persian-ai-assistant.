@@ -1,4 +1,4 @@
-name: Build Ehsan Persian Assistant 7.0 Offline
+name: Build Ehsan Persian Assistant 7.1 Offline
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v7-0-${{ github.ref }}
+  group: android-build-v7-1-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -130,8 +130,8 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نهایی نسخه ۷٫۰ احسان
-        run: gradle :app:assembleDebug --stacktrace
+      - name: اجرای آزمون‌های واحد و ساخت APK نسخه ۷٫۱ احسان
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
         run: |
@@ -142,8 +142,8 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
           grep -q "package: name='ir.persianai.assistant.ehsan'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionCode='70'" app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionName='7.0.0'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='71'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionName='7.1.0'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
           grep -q "native-code: 'arm64-v8a'" app/build/outputs/apk/debug/BADGING.txt
           unzip -t app/build/outputs/apk/debug/app-debug.apk
@@ -161,7 +161,7 @@ jobs:
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ehsan-Persian-AI-Assistant-7.0.0-offline
+          name: Ehsan-Persian-AI-Assistant-7.1.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -176,12 +176,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v7.0.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Ehsan Persian Assistant 7.0.0. Built from commit ${GITHUB_SHA}. This is a debug build, not a device-certified release. Gemma 3 1B inference runs locally. Cross-app Accessibility is opt-in. Bale messages are drafted first and require explicit user confirmation before Send."
+          TAG="v7.1.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Ehsan Persian Assistant 7.1.0. Built from commit ${GITHUB_SHA}. Gemma 3 1B inference runs locally; unit tests run before packaging. The app has no INTERNET permission. Speech input uses Android recognition with an offline preference, which does not guarantee offline recognition. The APK is about 1 GB and copying the bundled model needs about 850 MB additional free storage. Requires Android 10+ and arm64-v8a. Cross-app Accessibility is opt-in. Bale sending requires the exact phrase: تایید ارسال, and visible recipient/text checks. Power/restart are not performed directly; only Android system power menu can be opened."
           gh release create "${TAG}" \
             "app/build/outputs/apk/debug/app-debug.apk#Ehsan-Persian-AI-Assistant-7.0.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Ehsan Persian Assistant 7.0.0 (Gemma 3 offline AI)" \
+            --title "Ehsan Persian Assistant 7.1.0 (Gemma 3 offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease

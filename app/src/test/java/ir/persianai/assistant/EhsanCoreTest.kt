@@ -1,0 +1,34 @@
+package ir.persianai.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EhsanCoreTest {
+    @Test
+    fun parsesPersianDigitsAndMultiplication() {
+        assertEquals("نتیجهٔ محاسبه: 36", EhsanCore.answer("حاصل ۱۲×۳"))
+    }
+
+    @Test
+    fun supportsPrecedenceAndParentheses() {
+        assertEquals("نتیجهٔ محاسبه: 14", EhsanCore.answer("حساب کن (۲+۳)×۴-۶"))
+    }
+
+    @Test
+    fun reportsDivisionByZero() {
+        assertEquals("محاسبه ممکن نیست؛ تقسیم بر صفر تعریف نشده است.", EhsanCore.answer("حاصل ۸÷۰"))
+    }
+
+    @Test
+    fun answersGreetingAndIdentityOffline() {
+        assertTrue(EhsanCore.answer("سلام")!!.contains("سلام"))
+        assertTrue(EhsanCore.answer("تو کی هستی")!!.contains("احسان"))
+    }
+
+    @Test
+    fun unknownLiveQuestionIsNotInvented() {
+        assertNull(EhsanCore.answer("فردا هوا چطور است"))
+    }
+}

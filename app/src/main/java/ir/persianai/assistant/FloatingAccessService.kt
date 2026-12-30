@@ -144,12 +144,10 @@ class FloatingAccessService : AccessibilityService() {
         val prefs = getSharedPreferences("bale_messenger_agent", MODE_PRIVATE)
         val pendingStage = prefs.getString("stage", "").orEmpty()
 
-        if (pendingStage == "confirm_send" &&
-            listOf("تأیید ارسال", "تایید ارسال", "ارسال کن", "بفرست", "تأیید می‌کنم").any { normalized.contains(it) }) {
+        if (pendingStage == "confirm_send" && MessageConfirmation.isSendConfirmation(normalized)) {
             return confirmPendingBaleSend()
         }
-        if (pendingStage == "confirm_send" &&
-            listOf("لغو ارسال", "لغو پیام", "بیخیال", "بی خیال").any { normalized.contains(it) }) {
+        if (pendingStage == "confirm_send" && MessageConfirmation.isCancellation(normalized)) {
             prefs.edit().clear().apply()
             return "ارسال لغو شد؛ متن پیش‌نویس در بله باقی می‌ماند."
         }

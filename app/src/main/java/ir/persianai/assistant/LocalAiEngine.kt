@@ -146,8 +146,8 @@ class LocalAiEngine(context: Context) {
         if (runtime != null) return
         val memory = ActivityManager.MemoryInfo()
         (appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        if (memory.lowMemory || memory.availMem < 650_000_000L) {
-            throw IOException("برای اجرای Gemma 3 حدود ۶۵۰ مگابایت RAM آزاد لازم است. برنامه‌های دیگر را ببند و دوباره تلاش کن.")
+        if (memory.lowMemory || memory.availMem < 800_000_000L) {
+            throw IOException("برای اجرای پایدار Gemma 3 حداقل حدود ۸۰۰ مگابایت RAM آزاد لازم است. برنامه‌های دیگر را ببند و دوباره تلاش کن.")
         }
         val candidate = LlamaEngine()
         try {

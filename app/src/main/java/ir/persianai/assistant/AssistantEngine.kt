@@ -37,6 +37,8 @@ class AssistantEngine(private val context: Context) {
             .replace("ي", "ی")
             .replace("ك", "ک")
             .replace("‌", " ")
+            .replace(Regex("بعد\\s+از\\s+ظهر"), "بعدازظهر")
+            .replace(Regex("قبل\\s+از\\s+ظهر"), "صبح")
             .replace("٠", "0").replace("١", "1").replace("٢", "2")
             .replace("٣", "3").replace("٤", "4").replace("٥", "5")
             .replace("٦", "6").replace("٧", "7").replace("٨", "8")
@@ -51,8 +53,21 @@ class AssistantEngine(private val context: Context) {
         if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             return ""
         }
-        (context as? Activity)?.requestPermissions(arrayOf(permission), requestCode)
-        return "برای " + purpose + " اجازه لازم است. پنجره مجوز را تأیید کن و فرمان را دوباره بگو."
+        if (context is Activity) {
+            context.requestPermissions(arrayOf(permission), requestCode)
+        } else {
+            try {
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_RUNTIME_PERMISSION, permission)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                )
+            } catch (_: Exception) {
+                return "برای $purpose، برنامه را باز کن و مجوز مربوط را از تنظیمات برنامه فعال کن."
+            }
+        }
+        return "برای $purpose پنجرهٔ مجوز اندروید باز شد؛ پس از اجازه، فرمان را دوباره بگو."
     }
 
     private fun flash(enabled: Boolean): String {
@@ -185,8 +200,8 @@ class AssistantEngine(private val context: Context) {
 
     /**
      * Opens the explicitly requested Bale chat and prepares a draft.
-     * Accessibility is used only after the user enables it.
-     * This method never presses the Send button.
+     * Sending is permitted only after a separate exact confirmation phrase,
+     * followed by checking the visible recipient and exact message text.
      */
     private fun sendBaleMessage(command: String): String {
         val patterns = listOf(
@@ -324,14 +339,16 @@ class AssistantEngine(private val context: Context) {
     }
 
     private fun alarm(command: String): String {
-        val time = Regex("(?:ساعت\\s*)?(\\d{1,2})(?:[:：](\\d{1,2}))?\\s*(صبح|بعدازظهر|عصر)?")
+        val time = Regex("(?:ساعت\\s*)?(\\d{1,2})(?:[:：](\\d{1,2}))?\\s*(صبح|بعدازظهر|عصر|شب|بامداد)?")
             .find(command)
         if (time == null) return "زمان زنگ را بگو؛ مثلاً: ساعت ۷:۳۰ صبح بیدارم کن."
         var hour = time.groupValues[1].toIntOrNull() ?: return "ساعت معتبر نیست."
         val minute = time.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
         val period = time.groupValues.getOrNull(3).orEmpty()
-        if (period == "بعدازظهر" || period == "عصر") {
-            if (hour in 1..11) hour += 12
+        when (period) {
+            "بعدازظهر", "عصر" -> if (hour in 1..11) hour += 12
+            "شب" -> hour = if (hour in 1..11) hour + 12 else if (hour == 12) 0 else hour
+            "بامداد", "صبح" -> if (hour == 12) hour = 0
         }
         if (hour !in 0..23 || minute !in 0..59) return "زمان واردشده معتبر نیست."
 
