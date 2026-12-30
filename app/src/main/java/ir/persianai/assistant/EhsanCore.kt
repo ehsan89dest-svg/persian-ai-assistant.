@@ -49,7 +49,7 @@ object EhsanCore {
         if (raw.isBlank()) return "لطفاً پرسش یا فرمانت را بنویس."
         answer(raw)?.let { return it }
         val text = PersianKnowledge.normalize(raw)
-        PersianKnowledge.find(text)?.let { return it.response }
+        PersianSemantic.resolve(text)?.let { return it.response }
         val rules = listOf(
             setOf("سلام خوبی", "سلام چطوری", "درود", "شب بخیر") to "سلام! من احسان هستم. چه کاری انجام بدهم؟",
             setOf("ممنون", "مرسی", "خیلی ممنون") to "خواهش می‌کنم.",
