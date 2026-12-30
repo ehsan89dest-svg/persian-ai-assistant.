@@ -16,6 +16,12 @@ import android.widget.Toast
 import java.util.ArrayDeque
 
 class FloatingAccessService : AccessibilityService() {
+    companion object {
+        @Volatile private var activeService: FloatingAccessService? = null
+        fun performAssistantGlobalAction(action: Int): Boolean? =
+            activeService?.performGlobalAction(action)
+    }
+
     private var button: Button? = null
     private var panel: LinearLayout? = null
     private var recognizer: android.speech.SpeechRecognizer? = null
@@ -24,6 +30,7 @@ class FloatingAccessService : AccessibilityService() {
     private val balePackages = setOf("ir.nasim", "ir.bale", "ir.bale.app")
 
     override fun onServiceConnected() {
+        activeService = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val bubble = Button(this).apply {
             text = "AI"
@@ -333,6 +340,7 @@ class FloatingAccessService : AccessibilityService() {
         panel?.let { try { wm?.removeView(it) } catch (_: Exception) { } }
         panel = null
         recognizer?.destroy()
+        if (activeService === this) activeService = null
         super.onDestroy()
     }
 }
