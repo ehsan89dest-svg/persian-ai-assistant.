@@ -427,6 +427,28 @@ class AssistantEngine(private val context: Context) {
         return message
     }
 
+    private fun isConnectivitySettingsCommand(text: String): Boolean {
+        val asksWifi = listOf("وای فای", "وای‌فای", "wifi", "wi-fi").any { text.contains(it) }
+        val asksBluetooth = listOf("بلوتوث", "bluetooth").any { text.contains(it) }
+        val asksToggle = listOf("روشن", "خاموش", "فعال", "غیرفعال", "تنظیمات", "وصل", "قطع").any { text.contains(it) }
+        return (asksWifi || asksBluetooth) && asksToggle
+    }
+
+    private fun openConnectivitySettings(text: String): String {
+        val asksWifi = listOf("وای فای", "وای‌فای", "wifi", "wi-fi").any { text.contains(it) }
+        return if (asksWifi) {
+            openSettings(
+                Settings.ACTION_WIFI_SETTINGS,
+                "تنظیمات Wi-Fi باز شد؛ به‌دلیل محدودیت اندروید، روشن یا خاموش‌کردن شبکه را خودت انتخاب کن."
+            )
+        } else {
+            openSettings(
+                Settings.ACTION_BLUETOOTH_SETTINGS,
+                "تنظیمات بلوتوث باز شد؛ به‌دلیل محدودیت اندروید، روشن یا خاموش‌کردن را خودت انتخاب کن."
+            )
+        }
+    }
+
     private fun setFocusMode(filter: Int, label: String): String {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (!manager.isNotificationPolicyAccessGranted) {
@@ -510,6 +532,7 @@ class AssistantEngine(private val context: Context) {
             text.contains("تقویم") && listOf("ثبت", "اضافه", "یادداشت").any { text.contains(it) } -> true
             listOf("قفل صفحه", "صفحه را قفل", "گوشی را قفل", "قفل کن").any { text.contains(it) } -> true
             text.contains("حالت مطالعه") || text.contains("حالت خواب") || text.contains("حالت سایلنت") || text.contains("بی صدا") || text.contains("مزاحم نشو") || text.contains("حالت عادی") -> true
+            isConnectivitySettingsCommand(text) -> true
             text.contains("تنظیمات") && listOf("باز", "برو", "وارد").any { text.contains(it) } -> true
             isPlayStoreCommand(text) || isSearchCommand(text) -> true
             text.contains("دوربین") && listOf("باز", "برو", "اجرا", "وارد").any { text.contains(it) } -> true
@@ -644,6 +667,9 @@ class AssistantEngine(private val context: Context) {
 
                 text.contains("مزاحم نشو") ->
                     setFocusMode(NotificationManager.INTERRUPTION_FILTER_PRIORITY, "مزاحم نشوید")
+
+                isConnectivitySettingsCommand(text) ->
+                    openConnectivitySettings(text)
 
                 isPlayStoreCommand(text) ->
                     searchPlayStore(text)
