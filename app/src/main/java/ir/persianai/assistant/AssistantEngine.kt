@@ -181,7 +181,7 @@ class AssistantEngine(private val context: Context) {
 
     private fun isBaleMessageCommand(text: String): Boolean =
         text.contains("بله") &&
-            listOf("پیام بده", "پیام بفرست", "پیام ارسال کن").any { text.contains(it) }
+            listOf("پیام بده", "پیام بفرست", "پیام ارسال کن", "براش بفرست", "برای او بفرست", "تایپ کن", "بنویس").any { text.contains(it) }
 
     /**
      * Opens the explicitly requested Bale chat and prepares a draft.
@@ -191,12 +191,15 @@ class AssistantEngine(private val context: Context) {
     private fun sendBaleMessage(command: String): String {
         val patterns = listOf(
             Regex("""(?:به|برای)\s+(.+?)\s+(?:در|توی|داخل)\s+بله\s+(?:پیام بده|پیام بفرست|پیام ارسال کن)(?:\s+(.+))?"""),
-            Regex("""(?:در|توی|داخل)\s+بله\s+(?:به|برای)\s+(.+?)\s+(?:پیام بده|پیام بفرست|پیام ارسال کن)(?:\s+(.+))?""")
+            Regex("""(?:در|توی|داخل)\s+بله\s+(?:به|برای)\s+(.+?)\s+(?:پیام بده|پیام بفرست|پیام ارسال کن)(?:\s+(.+))?"""),
+            Regex("""بله(?:\s+(?:را|رو))?(?:\s+باز کن)?[\s،]+(?:(?:پی\s*وی|پیوی|گفتگوی|گفت و گوی|چت)\s+)?(.+?)\s+(?:را|رو)\s*(?:پیدا کن|باز کن)(?:\s+و)?\s*(?:روش بزن|روی آن بزن)?\s*(?:برای(?:ش)?|براش)?\s*(?:بنویس|تایپ کن|پیام بده|بفرست|ارسال کن)(?:\s+که)?\s+(.+)""")
         )
         val match = patterns.firstNotNullOfOrNull { it.find(command) }
-            ?: return "مثلاً بگو: «به علی در بله پیام بده سلام، فردا می‌بینمت»."
+            ?: return "مثلاً بگو: «به علی در بله پیام بده سلام» یا «بله را باز کن، پیوی علی را پیدا کن و بنویس سلام»."
         val recipient = match.groupValues[1].trim()
-        val body = match.groupValues.getOrNull(2)?.trim().orEmpty()
+        val body = match.groupValues.getOrNull(2)?.trim()
+            ?.replace(Regex("""\s+و\s+(?:برای(?:ش)?|براش)\s*(?:بفرست|ارسال کن)$"""), "")
+            .orEmpty()
         if (recipient.isBlank()) return "نام مخاطب بله را مشخص کن."
         if (body.isBlank()) return "متن پیام را هم بگو؛ مثلاً: «به علی در بله پیام بده سلام»."
 
