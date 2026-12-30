@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v5-8-${{ github.ref }}
+  group: android-build-v5-9-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -120,22 +120,29 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۵٫۸
+      - name: ساخت APK نسخه ۵٫۹
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           file app/build/outputs/apk/debug/app-debug.apk
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
+          "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='59'" app/build/outputs/apk/debug/BADGING.txt
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'Qwen3-0.6B-Q4_0.gguf'
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-5.8.0-offline
+          name: Persian-AI-Assistant-5.9.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
+            app/build/outputs/apk/debug/SIGNING.txt
+            app/build/outputs/apk/debug/BADGING.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -145,12 +152,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v5.8.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Persian AI Assistant 5.8.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
+          TAG="v5.9.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Persian AI Assistant 5.9.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
           gh release create "${TAG}" \
-            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.7.0-offline.apk" \
+            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.9.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Persian AI Assistant 5.8.0 (offline AI)" \
+            --title "Persian AI Assistant 5.9.0 (offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease
