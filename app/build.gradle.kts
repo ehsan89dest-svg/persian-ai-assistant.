@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ir.persianai.assistant.ultra"
+        applicationId = "ir.persianai.assistant.ehsan"
         ndk { abiFilters += "arm64-v8a" }
         minSdk = 29
         targetSdk = 35
