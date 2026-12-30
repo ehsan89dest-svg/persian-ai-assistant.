@@ -5,8 +5,18 @@ import java.math.MathContext
 
 /** Deterministic local layer. It never executes phone actions or evaluates arbitrary code. */
 object EhsanCore {
+    private val knowledge = mapOf(
+        "احسان" to "احسان هستهٔ محلی دستیار فارسی است؛ فرمان‌های گوشی جدا از پاسخ‌های دانشی پردازش می‌شوند.",
+        "اینترنت" to "فرمان‌های محلی و محاسبات به اینترنت نیاز ندارند؛ جست‌وجوی گوگل نیازمند اتصال است.",
+        "خاموش کردن گوشی" to "اندروید معمولاً اجازه خاموش‌کردن مستقیم به برنامه عادی نمی‌دهد؛ می‌توان منوی پاور را باز کرد."
+    )
+    private val greetings = setOf("سلام", "سلام احسان", "صبح بخیر", "عصر بخیر")
     fun answer(raw: String): String? {
-        val text = raw.trim().replace('ي','ی').replace('ك','ک')
+        val text = raw.trim().replace('ي','ی').replace('ك','ک').replace('‌',' ').replace(Regex("\\s+"), " ")
+        if (text in greetings) return "سلام! من احسان هستم. چه کاری انجام بدهم؟"
+        if (text in setOf("تو کیستی", "تو کی هستی", "نام تو چیست")) return knowledge.getValue("احسان")
+        if (text in setOf("آفلاین هستی", "آیا اینترنت لازم داری")) return knowledge.getValue("اینترنت")
+        if (text in setOf("آیا می توانی گوشی را خاموش کنی", "می توانی گوشی را خاموش کنی")) return knowledge.getValue("خاموش کردن گوشی")
         if (text in setOf("قابلیت ها", "قابلیت‌ها", "چه کارهایی بلدی")) {
             return "من احسان هستم. می‌توانم فرمان‌های پشتیبانی‌شدهٔ گوشی را اجرا کنم، محاسبات پایه را دقیق انجام دهم و با مدل محلی به پرسش‌ها پاسخ بدهم. پیام‌ها برای تأیید تو آماده می‌شوند؛ خاموش‌کردن مستقیم گوشی در اختیار برنامه نیست."
         }
