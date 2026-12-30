@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -101,7 +102,16 @@ class FloatingAccessService : AccessibilityService() {
             }
             try {
                 recognizer?.destroy()
-                recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+                val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                recognizer = if (onDeviceAvailable) {
+                    android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                } else {
+                    android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+                }
+                if (!onDeviceAvailable) {
+                    status.text = "تشخیص آفلاین در سرویس گوشی پیدا نشد؛ ممکن است سرویس گفتار به اینترنت نیاز داشته باشد."
+                }
                 recognizer?.setRecognitionListener(object : android.speech.RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) { status.text = "گوش می‌کنم…" }
                     override fun onBeginningOfSpeech() {}
