@@ -14,6 +14,15 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.ArrayDeque
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import com.oncillaai.tinyava.data.SettingsState
+import com.oncillaai.tinyava.engine.PersianTextNormalizer
+import com.oncillaai.tinyava.engine.SimpleAudioPlayer
+import com.oncillaai.tinyava.engine.TinyAvaEngine
 
 class FloatingAccessService : AccessibilityService() {
     companion object {
@@ -26,12 +35,23 @@ class FloatingAccessService : AccessibilityService() {
     private var panel: LinearLayout? = null
     private var recognizer: android.speech.SpeechRecognizer? = null
     private var wm: WindowManager? = null
+    private val speechScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val audioPlayer = SimpleAudioPlayer()
+    private lateinit var speechEngine: TinyAvaEngine
+    @Volatile private var speechReady = false
 
     private val balePackages = setOf("ir.nasim", "ir.bale", "ir.bale.app")
 
     override fun onServiceConnected() {
         activeService = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        speechEngine = TinyAvaEngine.getInstance(this)
+        speechScope.launch {
+            speechReady = try {
+                speechEngine.ensureLoaded()
+                speechEngine.isLoaded
+            } catch (_: Exception) { false }
+        }
         val bubble = Button(this).apply {
             text = "AI"
             contentDescription = "دستیار فارسی؛ برای فرمان صوتی باز کن"
@@ -93,7 +113,9 @@ class FloatingAccessService : AccessibilityService() {
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                     override fun onResults(results: Bundle?) {
                         val command = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        status.text = command?.let { handleVisibleCommand(it) } ?: "فرمان دریافت نشد."
+                        val response = command?.let { handleVisibleCommand(it) } ?: "فرمان دریافت نشد."
+                        status.text = response
+                        speakFeedback(response)
                     }
                 })
                 val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -168,6 +190,28 @@ class FloatingAccessService : AccessibilityService() {
             AssistantEngine(this).execute(normalized)
         } catch (_: Exception) {
             "فرمان پشتیبانی نشد."
+        }
+    }
+
+    private fun speakFeedback(text: String) {
+        if (!speechReady || text.isBlank()) return
+        speechScope.launch {
+            try {
+                val settings = SettingsState()
+                val sentences = PersianTextNormalizer.splitSentences(text).ifEmpty { listOf(text) }
+                for (sentence in sentences) {
+                    val samples = speechEngine.synthesizeSentence(
+                        rawSentence = sentence,
+                        settings = settings,
+                        isCancelled = { false }
+                    )
+                    if (samples.isNotEmpty()) {
+                        audioPlayer.playBlocking(speechEngine.floatToPcm16Bytes(samples)) { false }
+                    }
+                }
+            } catch (_: Exception) {
+                // Voice feedback is optional; the written result remains visible.
+            }
         }
     }
 
@@ -346,6 +390,8 @@ class FloatingAccessService : AccessibilityService() {
         panel?.let { try { wm?.removeView(it) } catch (_: Exception) { } }
         panel = null
         recognizer?.destroy()
+        audioPlayer.stop()
+        speechScope.cancel()
         if (activeService === this) activeService = null
         super.onDestroy()
     }
