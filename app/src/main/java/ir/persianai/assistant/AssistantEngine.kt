@@ -464,7 +464,7 @@ class AssistantEngine(private val context: Context) {
 
     /**
      * True only for commands that the app can safely perform on-device.
-     * All other natural-language questions are routed to Apertus.
+     * All other natural-language questions are routed to the bundled offline Gemma engine.
      */
     private fun isSearchCommand(text: String): Boolean =
         listOf("سرچ کن", "جستجو کن", "جست‌وجو کن", "در گوگل", "توی گوگل", "گوگل سرچ", "در اینترنت بگرد").any { text.contains(it) }
