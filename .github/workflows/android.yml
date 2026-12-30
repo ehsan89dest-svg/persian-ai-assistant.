@@ -1,4 +1,4 @@
-name: Build Persian AI Assistant 5.8
+name: Build Persian AI Assistant 6.0 Ultra
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-build-v5-9-${{ github.ref }}
+  group: android-build-v6-0-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -120,7 +120,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: ساخت APK نسخه ۵٫۹
+      - name: ساخت APK نسخه ۶٫۰ Ultra
         run: gradle :app:assembleDebug --stacktrace
 
       - name: بررسی APK و محاسبه هش
@@ -128,16 +128,23 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           file app/build/outputs/apk/debug/app-debug.apk
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/zipalign" -c -v 4 app/build/outputs/apk/debug/app-debug.apk
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SIGNING.txt
           "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/BADGING.txt
-          grep -q "versionCode='59'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "package: name='ir.persianai.assistant.ultra'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionCode='60'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "versionName='6.0.0'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "sdkVersion:'29'" app/build/outputs/apk/debug/BADGING.txt
+          grep -q "native-code: 'arm64-v8a'" app/build/outputs/apk/debug/BADGING.txt
+          unzip -t app/build/outputs/apk/debug/app-debug.apk
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'Qwen3-0.6B-Q4_0.gguf'
+          stat -c 'APK_SIZE_BYTES=%s' app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/APK_SIZE.txt
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: بارگذاری Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Persian-AI-Assistant-5.9.0-offline
+          name: Persian-AI-Assistant-Ultra-6.0.0-offline
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
@@ -152,12 +159,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          TAG="v5.9.0-debug-${SHORT_SHA}"
-          NOTES="Debug APK for Persian AI Assistant 5.9.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Bale message drafts require manually enabling the accessibility service and are never sent automatically."
+          TAG="v6.0.0-debug-${SHORT_SHA}"
+          NOTES="Debug APK for Persian AI Assistant Ultra 6.0.0. Built from commit ${GITHUB_SHA}. This is a test build, not a device-certified release. Cross-app Accessibility is opt-in. Bale messages are drafted first and require explicit user confirmation before Send."
           gh release create "${TAG}" \
-            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-5.9.0-offline.apk" \
+            "app/build/outputs/apk/debug/app-debug.apk#Persian-AI-Assistant-Ultra-6.0.0-offline.apk" \
             "app/build/outputs/apk/debug/SHA256SUMS.txt#SHA256SUMS.txt" \
-            --title "Persian AI Assistant 5.9.0 (offline AI)" \
+            --title "Persian AI Assistant Ultra 6.0.0 (offline AI)" \
             --notes "${NOTES}" \
             --target "${GITHUB_SHA}" \
             --prerelease
