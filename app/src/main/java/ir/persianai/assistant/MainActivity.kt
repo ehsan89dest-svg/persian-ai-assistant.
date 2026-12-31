@@ -249,7 +249,7 @@ private fun AliAssistantScreen(
         speechStatus = "آمادهٔ فرمان بعدی"
     }
 
-    val latestHandleCommand by rememberUpdatedState(newValue = handleCommand)
+    val latestHandleCommand by rememberUpdatedState(newValue = { command: String -> handleCommand(command) })
 
     DisposableEffect(speechRecognizer) {
         if (speechRecognizer != null) {
