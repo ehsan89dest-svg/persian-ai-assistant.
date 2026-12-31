@@ -22,7 +22,7 @@ class AhmedRunner(private val deviceEngine: AssistantEngine) {
                 (command.contains("چهارم") || command.contains("4")) &&
                 (command.contains("ویدئو") || command.contains("ویدیو"))
 
-        if (asksForFourthVideo) {
+        if (asksForFourthVideo && result.contains("باز شد")) {
             onStep("اینستاگرام باز شد؛ تشخیص و لمس خودکار ویدئوی چهارم هنوز در این نسخه فعال نیست.")
             return result + "\n\nدر این نسخه فقط برنامهٔ اینستاگرام باز می‌شود؛ انتخاب خودکار ویدئوی چهارم هنوز پیاده‌سازی نشده است."
         }
