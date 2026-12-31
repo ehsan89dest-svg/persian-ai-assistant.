@@ -25,8 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -362,7 +362,8 @@ private fun AliAssistantScreen(
                 )
             )
             .safeDrawingPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -416,7 +417,7 @@ private fun AliAssistantScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp),
+                .height(168.dp),
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF171F29)),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF344553))
@@ -441,15 +442,15 @@ private fun AliAssistantScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Divider(color = Color(0xFF33424F))
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    items(liveSteps) { step ->
+                    liveSteps.forEach { step ->
                         Row(verticalAlignment = Alignment.Top) {
                             Text("›", color = Color(0xFF7ED7F0), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(7.dp))
-                            Text(step, color = Color(0xFFD2DEE6), fontSize = 12.sp)
+                            Text(step, color = Color(0xFFD2DEE6), fontSize = 11.sp)
                         }
                     }
                 }
@@ -465,11 +466,11 @@ private fun AliAssistantScreen(
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp
         )
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 108.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(messages.takeLast(6)) { message ->
+            messages.takeLast(4).forEach { message ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
@@ -485,7 +486,7 @@ private fun AliAssistantScreen(
                                 textDirection = TextDirection.Rtl,
                                 textAlign = TextAlign.Right,
                                 color = Color(0xFFE3EBF1),
-                                fontSize = 13.sp
+                                fontSize = 12.sp
                             )
                         )
                     }
