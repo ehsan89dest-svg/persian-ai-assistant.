@@ -11,6 +11,8 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -191,6 +193,7 @@ private fun AliAssistantScreen(
 
     fun addAssistantReply(reply: String) {
         messages.add(ChatMessage(reply, false))
+        while (messages.size > 60) messages.removeAt(0)
         if (voiceEnabled) speak(reply)
     }
 
@@ -266,6 +269,21 @@ private fun AliAssistantScreen(
         }
 
         speechStatus = "آمادهٔ فرمان بعدی"
+    }
+
+    DisposableEffect(context, speechRecognizer) {
+        val owner = context as? ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                continuous = false
+                micActive = false
+                isListening = false
+                rmsLevel = 0f
+                speechRecognizer?.cancel()
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
 
     val latestHandleCommand by rememberUpdatedState(newValue = { command: String -> handleCommand(command) })
@@ -566,6 +584,15 @@ private fun AliAssistantScreen(
             )
         )
         Spacer(Modifier.height(7.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { messages.clear() }) { Text("پاک‌کردن گفتگو") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                messages.lastOrNull { !it.isUser }?.let {
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("پاسخ علی", it.text))
+                }
+            }) { Text("کپی پاسخ") }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
