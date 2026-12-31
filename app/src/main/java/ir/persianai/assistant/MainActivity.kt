@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ data class ChatMessage(val text: String, val isUser: Boolean)
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private val ttsReadyState = mutableStateOf(false)
+    private val speakingState = mutableStateOf(false)
     private val ttsStatusState = mutableStateOf("در حال آماده‌سازی صدای فارسی…")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +71,11 @@ class MainActivity : ComponentActivity() {
                     ttsReadyState.value = languageResult >= TextToSpeech.LANG_AVAILABLE
                     ttsStatusState.value = if (ttsReadyState.value) {
                         speech.setSpeechRate(0.96f)
+                        speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) { runOnUiThread { speakingState.value = true } }
+                            override fun onDone(utteranceId: String?) { runOnUiThread { speakingState.value = false } }
+                            override fun onError(utteranceId: String?) { runOnUiThread { speakingState.value = false } }
+                        })
                         "موتور گفتار فارسی آماده است"
                     } else {
                         "صدای فارسی روی موتور گفتار گوشی نصب نیست"
@@ -91,8 +100,9 @@ class MainActivity : ComponentActivity() {
                 AliAssistantScreen(
                     ttsReady = ttsReadyState.value,
                     ttsStatus = ttsStatusState.value,
+                    speaking = speakingState.value,
                     speak = { speakPersian(it) },
-                    stopSpeaking = { tts?.stop() }
+                    stopSpeaking = { tts?.stop(); speakingState.value = false }
                 )
             }
         }
@@ -122,6 +132,7 @@ class MainActivity : ComponentActivity() {
 private fun AliAssistantScreen(
     ttsReady: Boolean,
     ttsStatus: String,
+    speaking: Boolean,
     speak: (String) -> Unit,
     stopSpeaking: () -> Unit
 ) {
@@ -146,11 +157,19 @@ private fun AliAssistantScreen(
         )
     }
 
-    var input by remember { mutableStateOf("") }
+    val chatScroll = rememberScrollState()
+    val stepScroll = rememberScrollState()
+    LaunchedEffect(messages.size) { chatScroll.animateScrollTo(chatScroll.maxValue) }
+    LaunchedEffect(liveSteps.size, liveSteps.lastOrNull()) { stepScroll.animateScrollTo(stepScroll.maxValue) }
+    var input by rememberSaveable { mutableStateOf("") }
     var currentTask by remember { mutableStateOf("در انتظار فرمان") }
     var liveStatus by remember { mutableStateOf("آماده") }
     var voiceEnabled by remember { mutableStateOf(true) }
     var isListening by remember { mutableStateOf(false) }
+    var micActive by remember { mutableStateOf(false) }
+    var continuous by remember { mutableStateOf(false) }
+    var retryKey by remember { mutableIntStateOf(0) }
+    var rmsLevel by remember { mutableFloatStateOf(0f) }
     var speechStatus by remember { mutableStateOf("برای شروع گفتار، گوی را لمس کن.") }
 
     val speechRecognizer = remember(context) {
@@ -264,17 +283,23 @@ private fun AliAssistantScreen(
                     speechStatus = "صدایت دریافت شد…"
                 }
 
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onRmsChanged(rmsdB: Float) { rmsLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                 override fun onEndOfSpeech() {
+                    micActive = false
+                    rmsLevel = 0f
                     isListening = false
                     speechStatus = "در حال تبدیل گفتار به متن…"
                     liveStatus = "در حال پردازش گفتار"
                 }
 
                 override fun onError(error: Int) {
+                    micActive = false
+                    rmsLevel = 0f
                     isListening = false
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS || error == SpeechRecognizer.ERROR_CLIENT) continuous = false
+                    retryKey++
                     speechStatus = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH -> "گفتار تشخیص داده نشد؛ دوباره امتحان کن."
                         SpeechRecognizer.ERROR_NETWORK,
@@ -287,7 +312,10 @@ private fun AliAssistantScreen(
                 }
 
                 override fun onResults(results: Bundle?) {
+                    micActive = false
+                    rmsLevel = 0f
                     isListening = false
+                    retryKey++
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -328,10 +356,14 @@ private fun AliAssistantScreen(
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
+        if (micActive || speaking) return
         try {
+            micActive = true
             speechRecognizer.startListening(intent)
         } catch (_: Exception) {
             isListening = false
+            micActive = false
+            continuous = false
             speechStatus = "شروع تشخیص گفتار ممکن نشد."
             liveStatus = "آماده"
         }
@@ -342,6 +374,14 @@ private fun AliAssistantScreen(
     ) { granted ->
         if (granted) startListening() else {
             speechStatus = "برای فرمان صوتی باید اجازهٔ میکروفون را بدهی."
+        }
+    }
+
+    LaunchedEffect(continuous, retryKey, speaking, micActive) {
+        if (continuous && !speaking && !micActive) {
+            delay(1200)
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            else continuous = false
         }
     }
 
@@ -385,6 +425,8 @@ private fun AliAssistantScreen(
         Spacer(Modifier.height(5.dp))
         VoiceOrb(
             listening = isListening,
+            speaking = speaking,
+            level = rmsLevel,
             onClick = { requestListening() }
         )
         Text(
@@ -406,6 +448,14 @@ private fun AliAssistantScreen(
                     }
                 }) { Text("نصب صدای فارسی") }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = continuous, onCheckedChange = { enabled ->
+                continuous = enabled
+                if (enabled) requestListening()
+                else { speechRecognizer?.cancel(); micActive = false; isListening = false; rmsLevel = 0f }
+            })
+            Text("شنیدن پیوسته در همین صفحه", color = Color(0xFFD5E0E8), fontSize = 12.sp)
         }
         Text(
             text = ttsStatus,
@@ -443,7 +493,7 @@ private fun AliAssistantScreen(
                 Spacer(Modifier.height(8.dp))
                 Divider(color = Color(0xFF33424F))
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(stepScroll),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     liveSteps.forEach { step ->
@@ -467,10 +517,10 @@ private fun AliAssistantScreen(
             fontSize = 13.sp
         )
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 108.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(chatScroll),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            messages.takeLast(4).forEach { message ->
+            messages.forEach { message ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
@@ -542,15 +592,17 @@ private fun AliAssistantScreen(
 @Composable
 private fun VoiceOrb(
     listening: Boolean,
+    speaking: Boolean,
+    level: Float,
     onClick: () -> Unit
 ) {
     val transition = rememberInfiniteTransition(label = "ali-orb")
     val pulse by transition.animateFloat(
         initialValue = 0.96f,
-        targetValue = if (listening) 1.09f else 1.035f,
+        targetValue = if (listening || speaking) 1.07f + level * 0.12f else 1.035f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = if (listening) 650 else 1500,
+                durationMillis = if (listening || speaking) 650 else 1500,
                 easing = FastOutSlowInEasing
             ),
             repeatMode = RepeatMode.Reverse
@@ -558,6 +610,7 @@ private fun VoiceOrb(
         label = "pulse"
     )
 
+    val rotation by transition.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = infiniteRepeatable(tween(8000, easing = androidx.compose.animation.core.LinearEasing)), label = "rotation")
     Box(
         modifier = Modifier
             .padding(vertical = 2.dp)
@@ -573,7 +626,7 @@ private fun VoiceOrb(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }) {
             drawCircle(
                 color = Color(0x668CEBFF),
                 radius = size.minDimension * 0.42f,
@@ -594,7 +647,7 @@ private fun VoiceOrb(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("علی", color = Color(0xFF06151E), fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
-            Text(if (listening) "در حال شنیدن" else "لمس برای گفتگو", color = Color(0xFF09202B), fontSize = 9.sp)
+            Text(if (speaking) "در حال صحبت" else if (listening) "در حال شنیدن" else "لمس برای گفتگو", color = Color(0xFF09202B), fontSize = 9.sp)
         }
     }
 }
