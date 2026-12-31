@@ -126,7 +126,7 @@ private fun AliAssistantScreen(
     stopSpeaking: () -> Unit
 ) {
     val context = LocalContext.current
-    val deviceEngine = remember { AssistantEngine(context.applicationContext) }
+    val deviceEngine = remember(context) { AssistantEngine(context) }
     val brain = remember { AliBrain() }
     val executor = remember { AhmedRunner(deviceEngine) }
 
